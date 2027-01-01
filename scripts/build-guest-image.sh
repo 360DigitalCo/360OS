@@ -11,6 +11,8 @@ BASE_OUT="$WORK_DIR/base"
 DISTRO_OUT="$WORK_DIR/distro"
 BUILD_DIR="$WORK_DIR/build"
 KERNEL_WASM="$ROOT_DIR/node_modules/unkernel/dist/unkernel.wasm"
+ORBIT_BINARY="${ORBIT_BINARY:-$ROOT_DIR/src-tauri/resources/guest-orbit/orbit}"
+ORBIT_SOURCE_DIR="${ORBIT_SOURCE_DIR:-$ROOT_DIR/.cache/orbit-source}"
 
 checkout_source() {
   local repository="$1"
@@ -36,13 +38,17 @@ checkout_source() {
 checkout_source "https://github.com/pithings/unkernel.git" "$UNKERNEL_COMMIT" "$UNKERNEL_DIR"
 checkout_source "https://github.com/360DigitalCo/360-CLI.git" "$CLI_COMMIT" "$CLI_DIR"
 
-for path in "$UNKERNEL_DIR/guest/distro/debian/build.sh" "$CLI_DIR/360.sh" "$CLI_DIR/chat.py" "$CLI_DIR/LICENSE" "$KERNEL_WASM"; do
+for path in "$UNKERNEL_DIR/guest/distro/debian/build.sh" "$CLI_DIR/360.sh" "$CLI_DIR/chat.py" "$CLI_DIR/LICENSE" "$KERNEL_WASM" "$ORBIT_BINARY" "$ORBIT_SOURCE_DIR/LICENSE"; do
   if [[ ! -f "$path" ]]; then
     printf 'Required build input is missing: %s\n' "$path" >&2
     exit 1
   fi
 done
 
+if [[ ! -x "$ORBIT_BINARY" ]]; then
+  echo "The guest Orbit binary is missing or not executable: $ORBIT_BINARY" >&2
+  exit 1
+fi
 command -v zig >/dev/null || { echo "Zig 0.16.0 is required to build the Debian guest and EROFS image." >&2; exit 1; }
 command -v zstd >/dev/null || { echo "zstd is required to report and verify the EROFS image." >&2; exit 1; }
 command -v xz >/dev/null || { echo "xz-utils is required to verify Debian's pinned package lists." >&2; exit 1; }
@@ -60,7 +66,7 @@ build_file = Path(sys.argv[1])
 source = build_file.read_text()
 
 packages = 'DEBIAN_PACKAGES="curl wget ca-certificates unzip procps less vim-tiny xz-utils zstd iproute2 htop tmux sudo libatomic1 sysv-rc dbus-daemon libxcb-cursor0 libfontconfig1"'
-with_python = 'DEBIAN_PACKAGES="curl wget ca-certificates unzip procps less vim-tiny xz-utils zstd iproute2 htop tmux sudo python3 libatomic1 sysv-rc dbus-daemon libxcb-cursor0 libfontconfig1"'
+with_python = 'DEBIAN_PACKAGES="curl wget ca-certificates unzip procps less vim-tiny xz-utils zstd iproute2 htop tmux sudo python3 libatomic1 sysv-rc dbus-daemon libxcb-cursor0 libfontconfig1 libwebkit2gtk-4.1-0 xwayland"'
 if source.count(packages) != 1:
     raise SystemExit("Could not find the pinned Debian package list; review upstream changes.")
 source = source.replace(packages, with_python, 1)
@@ -100,6 +106,23 @@ exec /usr/share/360-cli/360.sh "$@"
   fi
 fi
 
+# Orbit runs as a real Linux process in the guest, displayed by wland.
+if [ -n "${KW_360_ORBIT_BINARY:-}" ]; then
+  test -x "$KW_360_ORBIT_BINARY"
+  test -f "$KW_ORBIT_SOURCE_DIR/LICENSE"
+  install -d "$stage/usr/bin" "$stage/usr/share/orbit"
+  install -m 0755 "$KW_360_ORBIT_BINARY" "$stage/usr/bin/orbit"
+  install -m 0644 "$KW_ORBIT_SOURCE_DIR/LICENSE" "$stage/usr/share/orbit/LICENSE"
+  cat > "$stage/usr/share/orbit/SOURCE.txt" <<'ORBIT_SOURCE'
+Orbit browser
+Source repository: https://github.com/360DigitalCo/Orbit
+Exact source commit: 46fde721b9618377fd044319d1d14711b1d14055
+Target: Linux aarch64
+License: See LICENSE in this directory.
+ORBIT_SOURCE
+  chmod 0644 "$stage/usr/share/orbit/SOURCE.txt"
+fi
+
 """ + image_marker
 if source.count(image_marker) != 1:
     raise SystemExit("Could not locate the final Debian image creation point.")
@@ -114,6 +137,8 @@ KW_DISTRO_OUT="$DISTRO_OUT" \
 KW_DISTRO_FORMATS=erofs \
 KW_360_CLI_DIR="$CLI_DIR" \
 KW_360OS_WHOAMI_ART="$ROOT_DIR/assets/cli/whoami.txt" \
+KW_360_ORBIT_BINARY="$ORBIT_BINARY" \
+KW_ORBIT_SOURCE_DIR="$ORBIT_SOURCE_DIR" \
   bash "$UNKERNEL_DIR/guest/build.sh" distro debian
 
 IMAGE="$DISTRO_OUT/debian.erofs"
@@ -122,15 +147,25 @@ if [[ ! -s "$IMAGE" ]]; then
   exit 1
 fi
 
-echo "Smoke-testing the Debian guest, apt, sudo and 360 CLI..."
+echo "Smoke-testing Debian, apt, sudo, 360 CLI, Orbit and Wayland..."
 node "$UNKERNEL_DIR/guest/tools/vm-run.ts" \
-  "$BASE_OUT/unkernel.wasm" "$IMAGE" --timeout 240 '
+  "$BASE_OUT/unkernel.wasm" "$IMAGE" --timeout 360 '
     set -eu
     test -x /usr/bin/360
+    test -x /usr/bin/orbit
+    test -x /usr/lib/kw/bin/wland
+    test -x /usr/lib/kw/wlandr
+    test -x /usr/lib/kw/xwayland-satellite
+    command -v Xwayland >/dev/null
     command -v bash >/dev/null
     command -v curl >/dev/null
     command -v python3 >/dev/null
     command -v apt-get >/dev/null
+    if ldd /usr/bin/orbit | grep -q "not found"; then
+      echo "Orbit has missing shared-library dependencies:" >&2
+      ldd /usr/bin/orbit >&2
+      exit 1
+    fi
     su -s /bin/bash user -c "test \"\$(id -un)\" = user && test \"\$(sudo -n id -un)\" = root && 360 --help >/dev/null"
   '
 

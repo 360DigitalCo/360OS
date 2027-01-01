@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -9,11 +9,11 @@ const sourceDir = process.env.ORBIT_SOURCE_DIR
   ? path.resolve(process.env.ORBIT_SOURCE_DIR)
   : path.join(root, ".cache", "orbit-source");
 const listsDir = path.join(root, ".cache", "orbit-filter-lists");
-const outputDir = path.join(root, "src-tauri", "resources", "orbit");
-const outputFile = path.join(outputDir, "orbit.exe");
+const outputDir = path.join(root, "src-tauri", "resources", "guest-orbit");
+const outputFile = path.join(outputDir, "orbit");
 
-if (process.platform !== "win32") {
-  throw new Error("The bundled Orbit sidecar is currently built for Windows only.");
+if (process.platform !== "linux" || process.arch !== "arm64") {
+  throw new Error("Orbit must be built on a native Linux ARM64 runner for the 360 OS Debian guest.");
 }
 
 function runGit(directory, args) {
@@ -152,7 +152,7 @@ function preparePdfViewer() {
 
 preparePdfViewer();
 
-const binary = path.join(sourceDir, "target", "release", "orbit.exe");
+const binary = path.join(sourceDir, "target", "release", "orbit");
 if (!existsSync(binary)) {
   execFileSync("cargo", ["build", "--release", "--locked"], {
     cwd: sourceDir,
@@ -161,9 +161,10 @@ if (!existsSync(binary)) {
 }
 
 if (!existsSync(binary)) {
-  throw new Error("Cargo completed but Orbit's Windows executable was not created.");
+  throw new Error("Cargo completed but Orbit's Linux ARM64 executable was not created.");
 }
 
 mkdirSync(outputDir, { recursive: true });
 copyFileSync(binary, outputFile);
-console.log(`Bundled Orbit from ${orbitCommit} at ${outputFile}`);
+chmodSync(outputFile, 0o755);
+console.log(`Prepared guest Orbit from ${orbitCommit} at ${outputFile}`);

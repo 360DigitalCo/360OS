@@ -26,9 +26,9 @@ permissions:
 
 jobs:
   build-guest-image:
-    name: Build Debian guest with 360 CLI
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    name: Build Debian guest with 360 CLI and Orbit
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
 
     steps:
       - name: Check out 360 OS
@@ -51,6 +51,13 @@ jobs:
           ref: 2952c5f96d5a691d29296069c62b5e5fc9a3b38c
           path: cli-source
 
+      - name: Check out pinned Orbit source
+        uses: actions/checkout@v4
+        with:
+          repository: 360DigitalCo/Orbit
+          ref: 46fde721b9618377fd044319d1d14711b1d14055
+          path: orbit-source
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -61,15 +68,25 @@ jobs:
         with:
           version: 0.16.0
 
-      - name: Install host image tools
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install host build and image tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl python3 zstd xz-utils gpgv
+          sudo apt-get install -y curl python3 zstd xz-utils gpgv pkg-config build-essential libgtk-3-dev libwebkit2gtk-4.1-dev libssl-dev
 
       - name: Install 360 OS dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build the CLI-enabled Debian image
+      - name: Build Orbit for the Linux guest
+        env:
+          ORBIT_SOURCE_DIR: ${{ github.workspace }}/orbit-source
+        run: npm run build:guest-orbit
+
+      - name: Build the CLI and Orbit Debian guest
+        env:
+          ORBIT_SOURCE_DIR: ${{ github.workspace }}/orbit-source
         run: bash scripts/build-guest-image.sh
 
       - name: Upload the Debian image
@@ -123,8 +140,7 @@ jobs:
           releaseBody: |
             Windows installer for 360 OS.
 
-            Includes the Orbit browser and the preinstalled 360 CLI Linux environment.
-            The Orbit source and license notices are bundled with the installer.
+            Includes Orbit as a Linux guest application and the preinstalled 360 CLI environment.
           releaseDraft: true
           prerelease: false
           generateReleaseNotes: true
