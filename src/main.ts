@@ -140,6 +140,8 @@ function renderAuthScreen(): void {
     }
   }
 
+  setMode(authMode);
+
   if (turnstileHost) {
     setAuthStatus("Loading security verification…", "neutral");
     void mountTurnstile(turnstileHost, {
@@ -187,7 +189,6 @@ function renderAuthScreen(): void {
     });
   });
 
-  setMode(authMode);
 }
 
 window.addEventListener("360os:request-sign-out", () => {
