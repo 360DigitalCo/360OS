@@ -107,8 +107,8 @@ fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<Ta
     processes.truncate(150);
 
     Ok(TaskSnapshot {
-        os_name: System::name().unwrap_or_else(|_| "Windows".into()),
-        os_version: System::long_os_version().unwrap_or_else(|_| "Unknown version".into()),
+        os_name: System::name().unwrap_or_else(|| "Windows".into()),
+        os_version: System::long_os_version().unwrap_or_else(|| "Unknown version".into()),
         cpu_count,
         cpu_usage,
         total_memory: system.total_memory(),
