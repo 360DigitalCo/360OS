@@ -53,6 +53,75 @@ const auth = createAuthSession({
   }
 });
 
+function playStartupIntro(): Promise<void> {
+  app.innerHTML = `
+    <main class="startup-screen" aria-label="360 OS startup">
+      <video id="startup-video" class="startup-video" autoplay muted playsinline preload="auto" aria-label="360 OS startup animation">
+        <source src="/intro.mp4" type="video/mp4">
+      </video>
+      <div class="startup-controls">
+        <span class="startup-wordmark"><span class="brand-mark">360</span><span>OS</span></span>
+        <div class="startup-actions">
+          <button id="startup-sound" class="startup-control" type="button" aria-pressed="false">Enable sound</button>
+          <button id="startup-skip" class="startup-control startup-skip" type="button">Skip intro</button>
+        </div>
+      </div>
+      <div class="startup-progress" aria-hidden="true">
+        <div id="startup-progress-fill" class="startup-progress-fill"></div>
+      </div>
+    </main>
+  `;
+
+  const video = app.querySelector<HTMLVideoElement>("#startup-video");
+  const progress = app.querySelector<HTMLElement>("#startup-progress-fill");
+  const skip = app.querySelector<HTMLButtonElement>("#startup-skip");
+  const sound = app.querySelector<HTMLButtonElement>("#startup-sound");
+
+  if (!video) return Promise.resolve();
+
+  return new Promise(resolve => {
+    let finished = false;
+
+    const finish = (): void => {
+      if (finished) return;
+      finished = true;
+      video.pause();
+      video.removeAttribute("src");
+      video.querySelector("source")?.remove();
+      video.load();
+      resolve();
+    };
+
+    const updateProgress = (): void => {
+      if (!progress || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      const amount = Math.max(0, Math.min(1, video.currentTime / video.duration));
+      progress.style.transform = "scaleX(" + amount + ")";
+    };
+
+    video.addEventListener("timeupdate", updateProgress);
+    video.addEventListener("loadedmetadata", () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        finish();
+        return;
+      }
+      console.info("[360 OS] Startup intro duration:", video.duration.toFixed(3), "seconds");
+    }, { once: true });
+    video.addEventListener("ended", finish, { once: true });
+    video.addEventListener("error", finish, { once: true });
+    skip?.addEventListener("click", finish, { once: true });
+    sound?.addEventListener("click", () => {
+      video.muted = !video.muted;
+      sound.textContent = video.muted ? "Enable sound" : "Mute";
+      sound.setAttribute("aria-pressed", String(!video.muted));
+      if (!video.paused) return;
+      void video.play().catch(finish);
+    });
+
+    const playback = video.play();
+    if (playback) void playback.catch(finish);
+  });
+}
+
 function renderAuthScreen(): void {
   removeTurnstile();
 
@@ -195,5 +264,7 @@ window.addEventListener("360os:request-sign-out", () => {
   void auth.signOut();
 });
 
-renderAuthScreen();
-void auth.restore();
+void playStartupIntro().finally(() => {
+  renderAuthScreen();
+  void auth.restore();
+});

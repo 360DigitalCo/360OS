@@ -18,6 +18,9 @@ jobs:
       - name: Check out 360 OS
         uses: actions/checkout@v4
 
+      - name: Inspect startup intro duration
+        run: node scripts/inspect-mp4.mjs intro.mp4
+
       - name: Check out pinned unkernel source
         uses: actions/checkout@v4
         with:
