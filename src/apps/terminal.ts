@@ -412,6 +412,7 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     terminal.writeln("360 account identity: " + user.username);
     if (hasDistro) {
       terminal.writeln("Debian userland ready. Run \"360\" to open the preinstalled 360 CLI.");
+    if (!hasGuestAccount) terminal.writeln("[360 OS] The Debian user account is missing. Opening a recovery root shell; sudo is not required.");
       terminal.writeln("Use \"sudo apt install <package>\" to install packages.");
       terminal.writeln("The Linux filesystem is stored persistently in 360 OS app data.");
     } else {
