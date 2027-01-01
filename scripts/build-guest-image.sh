@@ -6,7 +6,7 @@ UNKERNEL_COMMIT="8c60aa603a3e57e385b2abc7217702faf9a6cf81"
 CLI_COMMIT="ae41046b4b61b098f64f5b088cab31def8539afa"
 APK_KEY_NAME="alpine-devel@lists.alpinelinux.org-616ae350.rsa.pub"
 APK_KEY="$ROOT_DIR/scripts/keys/$APK_KEY_NAME"
-APK_KEY_SHA256="d11f6b21c61b4274e182eb888883a8ba8acdbf820dcc7a6d82a7d9fc2fd2836d"
+APK_KEY_SHA512="51a5ec21283fe218809b2325202e1f8c9b2551705db48254b9d48a04f4ed0075de51e9886c4704647ffb309fd32d9850d14013848a53038039e85011251fe1cc"
 UNKERNEL_DIR="${UNKERNEL_SOURCE_DIR:-$ROOT_DIR/unkernel-source}"
 CLI_DIR="${CLI_SOURCE_DIR:-$ROOT_DIR/cli-source}"
 WORK_DIR="${RUNNER_TEMP:-$ROOT_DIR/.cache}/360os-guest-build"
@@ -56,7 +56,7 @@ if [[ ! -f "$APK_KEY" ]]; then
   printf 'Missing Alpine package-signing key: %s\n' "$APK_KEY" >&2
   exit 1
 fi
-printf '%s  %s\n' "$APK_KEY_SHA256" "$APK_KEY" | sha256sum --check --status || {
+printf '%s  %s\n' "$APK_KEY_SHA512" "$APK_KEY" | sha512sum --check --status || {
   echo "The Alpine package-signing key checksum does not match the pinned upstream key." >&2
   exit 1
 }
