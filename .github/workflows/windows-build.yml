@@ -9,6 +9,7 @@ on:
       - "v*"
     paths:
       - ".github/workflows/windows-build.yml"
+      - "src-tauri/src/lib.rs"
 
 permissions:
   contents: write
