@@ -65,7 +65,9 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
 
   const desktop = root.querySelector<HTMLElement>(".desktop");
   const savedTheme = localStorage.getItem("360os:theme");
-  desktop?.setAttribute("data-theme", savedTheme === "light" ? "light" : "dark");
+  const availableThemes = ["dark", "light", "ocean", "graphite"];
+  const initialTheme = savedTheme && availableThemes.includes(savedTheme) ? savedTheme : "dark";
+  desktop?.setAttribute("data-theme", initialTheme);
 
   const clock = root.querySelector<HTMLElement>("#desktop-clock");
   const date = root.querySelector<HTMLElement>("#desktop-date");
@@ -149,7 +151,7 @@ function launchApp(root: HTMLElement, appId: string): void {
   if (appId === "terminal") {
     const terminalHost = windowElement.querySelector<HTMLElement>(".terminal-mount");
     if (terminalHost) {
-      void mountTerminal(terminalHost).then(dispose => {
+      void mountTerminal(terminalHost, user).then(dispose => {
         if (windowElement.isConnected) {
           appDisposers.set(appId, dispose);
         } else {
@@ -174,7 +176,7 @@ function renderAppContent(app: AppDefinition): string {
       return `<div class="app-page"><div class="app-page-heading"><h2>360 Browser</h2><p>Browse the web from your desktop.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("browser")}</span><h3>Browser integration is next</h3><p>A dedicated browsing app will live here.</p></div></div>`;
     case "settings":
       return `<div class="app-page"><div class="app-page-heading"><h2>Settings</h2><p>Make 360 OS work the way you do.</p></div><div class="settings-list">
-        <div class="settings-row"><div><strong>Appearance</strong><p>Choose the desktop theme.</p></div><select id="theme-select" aria-label="Desktop theme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+        <div class="settings-row"><div><strong>Appearance</strong><p>Choose the desktop theme.</p></div><select id="theme-select" aria-label="Desktop theme"><option value="dark">Dark</option><option value="light">Light</option><option value="ocean">Ocean</option><option value="graphite">Graphite</option></select></div>
         <div class="settings-row"><div><strong>Account</strong><p>Connected through your 360 account.</p></div><span class="settings-value">360 account</span></div>
         <div class="settings-row"><div><strong>Version</strong><p>Desktop foundation</p></div><span class="settings-value">0.1.0</span></div></div></div>`;
     case "app-center":
@@ -278,11 +280,16 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
   });
 
   windowElement.addEventListener("pointerdown", () => focusWindow(windowElement, appId));
-  windowElement.querySelector<HTMLSelectElement>("#theme-select")?.addEventListener("change", event => {
-    const theme = (event.target as HTMLSelectElement).value;
-    root.querySelector<HTMLElement>(".desktop")?.setAttribute("data-theme", theme);
-    localStorage.setItem("360os:theme", theme);
-  });
+  const themeSelect = windowElement.querySelector<HTMLSelectElement>("#theme-select");
+  if (themeSelect) {
+    themeSelect.value = root.querySelector<HTMLElement>(".desktop")?.dataset.theme ?? "dark";
+    themeSelect.addEventListener("change", event => {
+      const theme = (event.target as HTMLSelectElement).value;
+      if (!["dark", "light", "ocean", "graphite"].includes(theme)) return;
+      root.querySelector<HTMLElement>(".desktop")?.setAttribute("data-theme", theme);
+      localStorage.setItem("360os:theme", theme);
+    });
+  }
 }
 
 function focusWindow(windowElement: HTMLElement, appId: string): void {

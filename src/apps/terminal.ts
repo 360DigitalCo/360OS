@@ -2,10 +2,14 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { checkSupport, createKernel, serveWasiPrograms } from "unkernel/web";
 import type { KernelInstance, Pty } from "unkernel/web";
+import type { OSUser } from "../os/types";
 import "@xterm/xterm/css/xterm.css";
 
 let kernelPromise: Promise<KernelInstance> | null = null;
 let wasiServer: ReturnType<typeof serveWasiPrograms> | null = null;
+
+const distroUrl = import.meta.env.VITE_UNKERNEL_DISTRO_URL?.trim() || "";
+const hasDistro = Boolean(distroUrl);
 
 function getKernel(): Promise<KernelInstance> {
   if (!kernelPromise) {
@@ -28,6 +32,7 @@ async function bootKernel(): Promise<KernelInstance> {
   const kernel = await createKernel({
     worker: false,
     memoryMiB: 512,
+    distro: distroUrl || undefined,
     disks: [{ kind: "data", template: "bundled" }],
     log: message => console.warn("[360 OS kernel]", message)
   });
@@ -45,7 +50,112 @@ async function bootKernel(): Promise<KernelInstance> {
   return kernel;
 }
 
-export async function mountTerminal(container: HTMLElement): Promise<() => void> {
+function shellQuote(value: string): string {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+function accountShellConfig(user: OSUser): string {
+  return [
+    "# Managed by 360 OS. This file follows the signed-in account.",
+    "OS360_USERNAME=" + shellQuote(user.username),
+    "OS360_DISPLAY_NAME=" + shellQuote(user.displayName),
+    ""
+  ].join("\n");
+}
+
+function defaultShellConfig(): string {
+  return [
+    "# 360 OS shell configuration.",
+    "# Add your own aliases, functions, and environment settings here.",
+    ""
+  ].join("\n");
+}
+
+function shellStartupConfig(): string {
+  return [
+    "# 360 OS interactive shell setup.",
+    'if [ -r "$HOME/.360os-account" ]; then',
+    '  . "$HOME/.360os-account"',
+    "fi",
+    'if [ -r "$HOME/.360osrc" ]; then',
+    '  . "$HOME/.360osrc"',
+    "fi",
+    "",
+    "whoami() {",
+    '  if [ -r "$HOME/.360os-account" ]; then',
+    '    . "$HOME/.360os-account"',
+    "  fi",
+    '  if [ -r "$HOME/.360osrc" ]; then',
+    '    . "$HOME/.360osrc"',
+    "  fi",
+    '  if [ -n "${OS360_USERNAME:-}" ]; then',
+    '    printf \'%s\\n\' "$OS360_USERNAME"',
+    "  else",
+    "    command whoami",
+    "  fi",
+    "}",
+    "",
+    'PS1="360:${OS360_USERNAME:-user} $ "',
+    ""
+  ].join("\n");
+}
+
+async function configureShell(kernel: KernelInstance, user: OSUser): Promise<void> {
+  const accountConfig = shellQuote(accountShellConfig(user));
+  const shellConfig = shellQuote(defaultShellConfig());
+  const startup = shellQuote(shellStartupConfig());
+  const script = hasDistro
+    ? [
+      "set -eu",
+      "mkdir -p /etc/profile.d /home/user",
+      "printf '%s' " + accountConfig + " > /home/user/.360os-account",
+      "if [ ! -e /home/user/.360osrc ]; then printf '%s' " + shellConfig + " > /home/user/.360osrc; fi",
+      "printf '%s' " + shellQuote([
+        "# Add 360 OS identity support to unkernel's interactive shell setup.",
+        'if [ -r "$HOME/.360os-account" ]; then',
+        '  . "$HOME/.360os-account"',
+        "fi",
+        'if [ -r "$HOME/.360osrc" ]; then',
+        '  . "$HOME/.360osrc"',
+        "fi",
+        "",
+        "whoami() {",
+        '  if [ -r "$HOME/.360os-account" ]; then',
+        '    . "$HOME/.360os-account"',
+        "  fi",
+        '  if [ -r "$HOME/.360osrc" ]; then',
+        '    . "$HOME/.360osrc"',
+        "  fi",
+        '  if [ -n "${OS360_USERNAME:-}" ]; then',
+        '    printf \'%s\\n\' "$OS360_USERNAME"',
+        "  else",
+        "    command whoami",
+        "  fi",
+        "}",
+        'PS1="360:${OS360_USERNAME:-user} $ "',
+        ""
+      ].join("\n")) + " > /etc/profile.d/kw-360os.sh",
+      "chown user:user /home/user/.360os-account /home/user/.360osrc",
+      "chmod 600 /home/user/.360os-account /home/user/.360osrc",
+      "chmod 644 /etc/profile.d/kw-360os.sh"
+    ].join("\n")
+    : [
+      "set -eu",
+      "mkdir -p /root",
+      "printf '%s' " + accountConfig + " > /root/.360os-account",
+      "if [ ! -e /root/.360osrc ]; then printf '%s' " + shellConfig + " > /root/.360osrc; fi",
+      "printf '%s' " + startup + " > /root/.360os-profile",
+      "chmod 600 /root/.360os-account /root/.360osrc",
+      "chmod 600 /root/.360os-profile"
+    ].join("\n");
+
+  const result = await kernel.exec("sh", ["-c", script], { user: "root" });
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || "The 360 OS shell configuration could not be installed.");
+  }
+}
+
+export async function mountTerminal(container: HTMLElement, user: OSUser): Promise<() => void> {
   container.innerHTML = '<div class="terminal-screen" role="application" aria-label="Linux terminal"></div>';
 
   const screen = container.querySelector<HTMLElement>(".terminal-screen");
@@ -153,14 +263,32 @@ export async function mountTerminal(container: HTMLElement): Promise<() => void>
 
     if (disposed) return cleanup;
 
+    try {
+      await configureShell(kernel, user);
+    } catch (error) {
+      terminal.writeln("[360 OS] Shell customization could not be applied: " + errorMessage(error));
+    }
+
+    if (disposed) return cleanup;
+
     terminal.writeln("Kernel ready. Opening a Linux shell…");
+    terminal.writeln("360 account identity: " + user.username);
+    if (hasDistro) {
+      terminal.writeln("Distro image enabled. The guest user and sudo are provided by the distro.");
+    } else {
+      terminal.writeln("Base BusyBox image: root shell, no sudo package. Set VITE_UNKERNEL_DISTRO_URL to enable a distro user and sudo.");
+    }
     fitTerminal();
 
     pty = await kernel.spawn(undefined, undefined, {
       cols: terminal.cols || 80,
       rows: terminal.rows || 24,
       term: "xterm-256color",
-      user: "root"
+      user: hasDistro ? "user" : "root",
+      cwd: hasDistro ? "/home/user" : "/root",
+      env: {
+        ENV: hasDistro ? "/usr/lib/kw/shrc" : "/root/.360os-profile"
+      }
     });
 
     if (disposed) {

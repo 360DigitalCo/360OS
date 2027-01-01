@@ -1,6 +1,7 @@
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { createAuthSession } from "./auth/session";
+import { mountTurnstile, type TurnstileWidget } from "./auth/turnstile";
 import { mountDesktop } from "./os/desktop";
 import type { OSUser } from "./os/types";
 
@@ -13,9 +14,24 @@ if (!appElement) {
 const app: HTMLDivElement = appElement;
 
 let authMode: "sign-in" | "sign-up" = "sign-in";
+let turnstileWidget: TurnstileWidget | null = null;
+
+function setAuthStatus(message: string, tone: "neutral" | "success" | "error" = "error"): void {
+  const status = app.querySelector<HTMLElement>("#auth-status");
+  if (status) {
+    status.textContent = message;
+    status.dataset.tone = tone;
+  }
+}
+
+function removeTurnstile(): void {
+  turnstileWidget?.remove();
+  turnstileWidget = null;
+}
 
 const auth = createAuthSession({
   onAuthenticated(user: OSUser): void {
+    removeTurnstile();
     mountDesktop(app, user);
   },
   onSignedOut(): void {
@@ -38,6 +54,8 @@ const auth = createAuthSession({
 });
 
 function renderAuthScreen(): void {
+  removeTurnstile();
+
   app.innerHTML = `
     <main class="auth-screen" data-style="signature">
       <section class="auth-brand" aria-label="360 OS">
@@ -71,6 +89,10 @@ function renderAuthScreen(): void {
             <label for="account-password">Password</label>
             <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="6" required placeholder="Your 360 password">
           </div>
+          <div class="turnstile-field">
+            <div class="turnstile-label">Security verification</div>
+            <div id="turnstile-widget" class="turnstile-widget" aria-label="Cloudflare security verification"></div>
+          </div>
           <button id="auth-submit" class="primary-button" type="submit"></button>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite"></p>
         </form>
@@ -85,8 +107,10 @@ function renderAuthScreen(): void {
   const usernameField = app.querySelector<HTMLElement>("#username-field");
   const usernameInput = app.querySelector<HTMLInputElement>("#account-username");
   const passwordInput = app.querySelector<HTMLInputElement>("#account-password");
+  const turnstileHost = app.querySelector<HTMLElement>("#turnstile-widget");
 
   function setMode(mode: "sign-in" | "sign-up"): void {
+    turnstileWidget?.reset();
     authMode = mode;
     const signingUp = mode === "sign-up";
 
@@ -110,7 +134,29 @@ function renderAuthScreen(): void {
     }
     if (submit) submit.textContent = signingUp ? "Create 360 account" : "Sign in";
     const status = app.querySelector<HTMLElement>("#auth-status");
-    if (status) status.textContent = "";
+    if (status) {
+      status.textContent = "";
+      status.dataset.tone = "neutral";
+    }
+  }
+
+  if (turnstileHost) {
+    void mountTurnstile(turnstileHost, {
+      onExpired(): void {
+        setAuthStatus("The security check expired. Complete it again to continue.");
+      },
+      onError(): void {
+        setAuthStatus("Cloudflare verification could not be completed. Check your connection and retry.");
+      }
+    }).then(widget => {
+      if (turnstileHost.isConnected) {
+        turnstileWidget = widget;
+      } else {
+        widget.remove();
+      }
+    }).catch(error => {
+      setAuthStatus(error instanceof Error ? error.message : "Security verification is unavailable.");
+    });
   }
 
   signInTab?.addEventListener("click", () => setMode("sign-in"));
@@ -119,12 +165,23 @@ function renderAuthScreen(): void {
   form?.addEventListener("submit", event => {
     event.preventDefault();
     if (!form.reportValidity()) return;
+    const captchaToken = turnstileWidget?.getToken();
+    if (!captchaToken) {
+      setAuthStatus(turnstileWidget
+        ? "Complete the security check before continuing."
+        : "Security verification is still loading or unavailable. Check your connection and retry.");
+      return;
+    }
+
     const values = new FormData(form);
     void auth.submit({
       mode: authMode,
       email: String(values.get("email") ?? "").trim(),
       password: String(values.get("password") ?? ""),
-      username: String(values.get("username") ?? "")
+      username: String(values.get("username") ?? ""),
+      captchaToken
+    }).finally(() => {
+      turnstileWidget?.reset();
     });
   });
 

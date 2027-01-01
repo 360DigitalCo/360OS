@@ -11,6 +11,8 @@ A native Windows desktop environment built with Tauri and Rust, connected to a 3
 - The desktop reads the signed-in user's row from the existing `public.profiles` table. The existing signup trigger creates that row. No database schema or RLS changes are made.
 - A versioned local application registry feeds the start menu and App Center.
 - The taskbar, app launcher, app windows, focus, minimize, maximize, resize, and close interactions are implemented.
+- Dark, light, ocean, and graphite desktop themes are available, with reduced-motion-aware window and menu transitions.
+- Cloudflare Turnstile protects both sign-in and account creation before Supabase Auth receives the CAPTCHA token.
 - The Terminal app runs a real Linux kernel compiled to WebAssembly using unkernel. It opens a PTY-backed shell in xterm.js.
 - unkernel's WASI Preview 1 host is started with the kernel, allowing executable `.wasm` programs to run as guest processes.
 
@@ -21,6 +23,10 @@ A native Windows desktop environment built with Tauri and Rust, connected to a 3
 The first runtime boots unkernel's lightweight base Linux shell. It is a real Linux environment with a persistent guest data disk backed by the WebView's local IndexedDB storage, so guest file changes survive closing and reopening 360 OS on the same Windows profile. This data stays on the device and is not written to Supabase. The base shell does not yet include a full Alpine or Debian package image or a guest network backend; those are follow-up runtime tasks. Browser-hosted distro images require hosting the image yourself because upstream release assets are not CORS-enabled for the Web SDK.
 
 The runtime also starts unkernel's WASI Preview 1 server. WASI `.wasm` programs that are placed in the guest filesystem and marked executable can be run from the Linux shell. This WASI host is a prototype and supports Preview 1 command modules, not WebAssembly Component Model packages.
+
+For a regular non-root shell with administrative commands, set `VITE_UNKERNEL_DISTRO_URL` to a hosted Alpine `.erofs` image. The image host must allow the app's origin through CORS and support HTTP range requests. In this mode the terminal opens as the image's `user` account and Alpine's `sudo` compatibility command delegates to its doas-based sudo shim. This is passwordless administrative access inside the guest image, not Windows administrator access. Without the image URL, the terminal stays in the minimal BusyBox environment as root; that image has no separate `sudo` command.
+
+The terminal stores the signed-in 360 username and display name in the guest user's managed `~/.360os-account` file. The separate `~/.360osrc` file is reserved for shell customizations such as aliases, functions, and environment settings, and is created only when missing so personal changes survive later terminal sessions. The shell's `whoami` function reads both files whenever it runs, so `whoami` reports the 360 account username. Linux account inspection remains truthful: `id -un` reports the guest account (`user` with the Alpine image), and `sudo id -un` reports `root`. Both files are local to the guest filesystem and are not uploaded to Supabase.
 
 Reference projects have separate roles:
 
