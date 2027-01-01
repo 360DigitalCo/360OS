@@ -1,5 +1,5 @@
 [package]
-name = "360-os"
+name = "threesixty-os"
 version = "0.1.0"
 description = "360 OS desktop environment"
 authors = ["360 Digital, Co."]
