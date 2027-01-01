@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const orbitCommit = "d176a6482ce6d123bac26d729a4102b946187d07";
+const orbitCommit = "46fde721b9618377fd044319d1d14711b1d14055";
 const sourceDir = process.env.ORBIT_SOURCE_DIR
   ? path.resolve(process.env.ORBIT_SOURCE_DIR)
   : path.join(root, ".cache", "orbit-source");
