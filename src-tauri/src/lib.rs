@@ -80,7 +80,7 @@ fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<Ta
     );
 
     let cpu_count = system.cpus().len().max(1);
-    let cpu_usage = system.global_cpu_usage() / cpu_count as f32;
+    let cpu_usage = system.global_cpu_usage();
 
     let mut processes = system
         .processes()
