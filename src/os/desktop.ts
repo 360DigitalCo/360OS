@@ -172,9 +172,9 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser, initialUrl?: 
       <span class="window-app-icon">${icon(definition.icon)}</span>
       <span class="window-title">${escapeHtml(definition.name)}</span>
       <div class="window-controls">
+        <button type="button" class="window-control close" data-window-action="close" aria-label="Close">${icon("close")}</button>
         <button type="button" class="window-control" data-window-action="minimize" aria-label="Minimize">${icon("minimize")}</button>
         <button type="button" class="window-control" data-window-action="maximize" aria-label="Maximize">${icon("maximize")}</button>
-        <button type="button" class="window-control close" data-window-action="close" aria-label="Close">${icon("close")}</button>
       </div>
     </header>
     <div class="window-content">${renderAppContent(definition)}</div>

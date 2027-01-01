@@ -403,9 +403,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   height: 8px;
   opacity: 0;
 }
-.desktop .window-control:nth-child(1) { background: linear-gradient(#FFE08A, #E5A72B); }
-.desktop .window-control:nth-child(2) { background: linear-gradient(#A7E5A0, #55B94C); }
-.desktop .window-control:nth-child(3) { background: linear-gradient(#FF9B91, #DF5148); }
+.desktop .window-control:nth-child(1) { background: linear-gradient(#FF9B91, #DF5148); }
+.desktop .window-control:nth-child(2) { background: linear-gradient(#FFE08A, #E5A72B); }
+.desktop .window-control:nth-child(3) { background: linear-gradient(#A7E5A0, #55B94C); }
 .desktop .window-control:hover .icon { opacity: .75; color: rgba(20, 30, 40, .8); }
 .desktop .start-menu {
   border-radius: 16px;
