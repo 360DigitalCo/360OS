@@ -3,8 +3,12 @@ name: Windows build
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+    paths:
+      - ".github/workflows/windows-build.yml"
 
 permissions:
   contents: write
@@ -114,12 +118,12 @@ jobs:
           prerelease: false
           generateReleaseNotes: true
 
-      - name: Build the Windows installer for a manual run
-        if: github.event_name == 'workflow_dispatch'
+      - name: Build the Windows installer for main or a manual run
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/main'))
         run: npm run tauri:build
 
-      - name: Upload the installer from a manual run
-        if: github.event_name == 'workflow_dispatch'
+      - name: Upload the installer from main or a manual run
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/main'))
         uses: actions/upload-artifact@v4
         with:
           name: 360-os-windows-x64
