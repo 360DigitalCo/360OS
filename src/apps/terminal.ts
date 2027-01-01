@@ -5,6 +5,7 @@ import type { KernelInstance, Pty } from "unkernel/web";
 import "@xterm/xterm/css/xterm.css";
 
 let kernelPromise: Promise<KernelInstance> | null = null;
+let wasiServer: ReturnType<typeof serveWasiPrograms> | null = null;
 
 function getKernel(): Promise<KernelInstance> {
   if (!kernelPromise) {
@@ -32,7 +33,7 @@ async function bootKernel(): Promise<KernelInstance> {
 
   if (kernel.vsock) {
     try {
-      serveWasiPrograms(kernel.vsock, {
+      wasiServer = serveWasiPrograms(kernel.vsock, {
         log: message => console.warn("[360 OS WASI]", message)
       });
     } catch (error) {
@@ -167,7 +168,7 @@ export async function mountTerminal(container: HTMLElement): Promise<() => void>
       return cleanup;
     }
 
-    if (state) state.textContent = "Linux running";
+    if (state) state.textContent = wasiServer ? "Linux + WASI" : "Linux running";
 
     reader = pty.output.getReader();
     const activeReader = reader;
