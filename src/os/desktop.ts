@@ -1,0 +1,339 @@
+import registryData from "../../apps/registry.json";
+import { icon } from "./icons";
+import { mountTerminal } from "../apps/terminal";
+import type { AppDefinition, OSUser } from "./types";
+
+const registry = registryData as AppDefinition[];
+const openWindows = new Map<string, HTMLElement>();
+const appDisposers = new Map<string, () => void>();
+let activeAppId: string | null = null;
+let highestZIndex = 20;
+let clockTimer: number | undefined;
+let desktopListeners: AbortController | null = null;
+
+export function mountDesktop(root: HTMLElement, user: OSUser): void {
+  if (clockTimer !== undefined) window.clearInterval(clockTimer);
+  desktopListeners?.abort();
+  desktopListeners = new AbortController();
+  appDisposers.forEach(dispose => dispose());
+  appDisposers.clear();
+
+  root.innerHTML = `
+    <main class="desktop" data-style="signature">
+      <div class="desktop-wallpaper"></div>
+      <header class="desktop-header">
+        <div class="desktop-brand"><span class="brand-mark">360</span><span>OS</span></div>
+        <div class="desktop-header-right"><span id="desktop-date"></span><span id="desktop-clock"></span></div>
+      </header>
+      <section id="desktop-icons" class="desktop-icons" aria-label="Desktop apps">
+        ${registry.filter(app => app.launchable && app.kind === "builtin").map(app => `
+          <button class="desktop-icon" type="button" data-open-app="${app.id}">
+            <span class="desktop-icon-art">${icon(app.icon)}</span><span>${app.name}</span>
+          </button>
+        `).join("")}
+      </section>
+      <section id="window-layer" class="window-layer" aria-label="Application windows"></section>
+      <nav class="taskbar" aria-label="Desktop taskbar">
+        <button id="start-button" class="start-button" type="button" aria-label="Open app menu" aria-expanded="false"><span class="start-mark">360</span></button>
+        <div id="taskbar-apps" class="taskbar-apps"></div>
+        <div class="taskbar-tray">
+          <button id="taskbar-user" class="taskbar-user" type="button" aria-label="Account options">
+            <span class="user-avatar">${escapeHtml(user.displayName.slice(0, 1).toUpperCase() || "3")}</span>
+            <span class="taskbar-user-name">${escapeHtml(user.displayName)}</span>
+          </button>
+        </div>
+      </nav>
+      <section id="start-menu" class="start-menu" aria-label="Start menu" hidden>
+        <div class="start-menu-heading"><div><h2>Applications</h2><p>Open something to get started.</p></div><span class="start-menu-mark">360</span></div>
+        <div class="start-menu-list">
+          ${registry.filter(app => app.kind === "builtin").map(app => `
+            <button class="start-app" type="button" data-open-app="${app.id}" ${app.launchable ? "" : "disabled"}>
+              <span class="start-app-icon">${icon(app.icon)}</span>
+              <span class="start-app-copy"><strong>${escapeHtml(app.name)}</strong><small>${escapeHtml(app.description)}</small></span>
+              ${app.launchable ? "" : '<span class="coming-soon">Soon</span>'}
+            </button>
+          `).join("")}
+        </div>
+        <div class="start-menu-footer"><span class="start-user-name">${escapeHtml(user.displayName)}</span><button id="sign-out-button" type="button" class="sign-out-button">Sign out</button></div>
+      </section>
+    </main>
+  `;
+
+  openWindows.clear();
+  activeAppId = null;
+  highestZIndex = 20;
+
+  const desktop = root.querySelector<HTMLElement>(".desktop");
+  const savedTheme = localStorage.getItem("360os:theme");
+  desktop?.setAttribute("data-theme", savedTheme === "light" ? "light" : "dark");
+
+  const clock = root.querySelector<HTMLElement>("#desktop-clock");
+  const date = root.querySelector<HTMLElement>("#desktop-date");
+  const updateClock = (): void => {
+    const now = new Date();
+    if (clock) clock.textContent = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(now);
+    if (date) date.textContent = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(now);
+  };
+
+  updateClock();
+  clockTimer = window.setInterval(updateClock, 15000);
+
+  root.querySelectorAll<HTMLElement>("[data-open-app]").forEach(button => {
+    button.addEventListener("click", () => {
+      const appId = button.dataset.openApp;
+      if (appId) launchApp(root, appId);
+      closeStartMenu(root);
+    });
+  });
+
+  root.querySelector<HTMLButtonElement>("#start-button")?.addEventListener("click", () => toggleStartMenu(root));
+  root.querySelector<HTMLButtonElement>("#taskbar-user")?.addEventListener("click", () => toggleStartMenu(root));
+  root.querySelector<HTMLButtonElement>("#sign-out-button")?.addEventListener("click", () => {
+    window.dispatchEvent(new CustomEvent("360os:request-sign-out"));
+  });
+
+  root.addEventListener("pointerdown", event => {
+    if (!(event.target instanceof Element)) return;
+    const menu = root.querySelector<HTMLElement>("#start-menu");
+    const startButton = root.querySelector<HTMLElement>("#start-button");
+    if (menu && !menu.hidden && !menu.contains(event.target) && !startButton?.contains(event.target)) closeStartMenu(root);
+  }, { signal: desktopListeners.signal });
+
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeStartMenu(root);
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === " ") {
+      event.preventDefault();
+      toggleStartMenu(root);
+    }
+  }, { signal: desktopListeners.signal });
+}
+
+function launchApp(root: HTMLElement, appId: string): void {
+  const definition = registry.find(app => app.id === appId);
+  if (!definition || !definition.launchable) return;
+
+  const existing = openWindows.get(appId);
+  if (existing) {
+    existing.classList.remove("minimized");
+    focusWindow(existing, appId);
+    return;
+  }
+
+  const layer = root.querySelector<HTMLElement>("#window-layer");
+  const taskbar = root.querySelector<HTMLElement>("#taskbar-apps");
+  if (!layer || !taskbar) return;
+
+  const windowElement = document.createElement("section");
+  windowElement.className = "os-window";
+  windowElement.dataset.appId = appId;
+  windowElement.style.left = `${140 + openWindows.size * 34}px`;
+  windowElement.style.top = `${76 + openWindows.size * 28}px`;
+  windowElement.style.zIndex = String(++highestZIndex);
+  windowElement.innerHTML = `
+    <header class="window-titlebar">
+      <span class="window-app-icon">${icon(definition.icon)}</span>
+      <span class="window-title">${escapeHtml(definition.name)}</span>
+      <div class="window-controls">
+        <button type="button" class="window-control" data-window-action="minimize" aria-label="Minimize">${icon("minimize")}</button>
+        <button type="button" class="window-control" data-window-action="maximize" aria-label="Maximize">${icon("maximize")}</button>
+        <button type="button" class="window-control close" data-window-action="close" aria-label="Close">${icon("close")}</button>
+      </div>
+    </header>
+    <div class="window-content">${renderAppContent(definition)}</div>
+    <div class="window-resize-handle" aria-hidden="true"></div>
+  `;
+
+  layer.append(windowElement);
+  openWindows.set(appId, windowElement);
+
+  if (appId === "terminal") {
+    const terminalHost = windowElement.querySelector<HTMLElement>(".terminal-mount");
+    if (terminalHost) {
+      void mountTerminal(terminalHost).then(dispose => {
+        if (windowElement.isConnected) {
+          appDisposers.set(appId, dispose);
+        } else {
+          dispose();
+        }
+      });
+    }
+  }
+
+  createTaskbarButton(taskbar, definition);
+  focusWindow(windowElement, appId);
+  wireWindow(root, windowElement, appId);
+}
+
+function renderAppContent(app: AppDefinition): string {
+  switch (app.id) {
+    case "files":
+      return `<div class="app-page"><div class="app-page-heading"><h2>Files</h2><p>Your computer's files, in one place.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("files")}</span><h3>File access is being connected</h3><p>The native file service will provide access to folders you choose.</p></div></div>`;
+    case "terminal":
+      return `<div class="app-page app-terminal"><div class="terminal-toolbar"><span class="terminal-dot"></span><span>Linux terminal</span><span class="terminal-state" id="terminal-state">Starting</span></div><div class="terminal-mount"></div></div>`;
+    case "browser":
+      return `<div class="app-page"><div class="app-page-heading"><h2>360 Browser</h2><p>Browse the web from your desktop.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("browser")}</span><h3>Browser integration is next</h3><p>A dedicated browsing app will live here.</p></div></div>`;
+    case "settings":
+      return `<div class="app-page"><div class="app-page-heading"><h2>Settings</h2><p>Make 360 OS work the way you do.</p></div><div class="settings-list">
+        <div class="settings-row"><div><strong>Appearance</strong><p>Choose the desktop theme.</p></div><select id="theme-select" aria-label="Desktop theme"><option value="dark">Dark</option><option value="light">Light</option></select></div>
+        <div class="settings-row"><div><strong>Account</strong><p>Connected through your 360 account.</p></div><span class="settings-value">360 account</span></div>
+        <div class="settings-row"><div><strong>Version</strong><p>Desktop foundation</p></div><span class="settings-value">0.1.0</span></div></div></div>`;
+    case "app-center":
+      return `<div class="app-page"><div class="app-page-heading"><h2>App Center</h2><p>Applications registered with 360 OS.</p></div><div class="registry-list">${registry.map(item => `
+        <div class="registry-row"><span class="registry-icon">${icon(item.icon)}</span><div class="registry-copy"><strong>${escapeHtml(item.name)}</strong><p>${escapeHtml(item.description)}</p></div><span class="registry-state">${item.launchable ? "Installed" : "Coming soon"}</span></div>
+      `).join("")}</div></div>`;
+    case "system-info":
+      return `<div class="app-page"><div class="app-page-heading"><h2>System information</h2><p>About this 360 OS installation.</p></div><dl class="system-info-list"><div><dt>Product</dt><dd>360 OS</dd></div><div><dt>Desktop</dt><dd>Tauri</dd></div><div><dt>Runtime</dt><dd>WebAssembly Linux</dd></div><div><dt>Version</dt><dd>0.1.0 foundation</dd></div></dl></div>`;
+    default:
+      return '<div class="empty-state"><h3>Application unavailable</h3></div>';
+  }
+}
+
+function createTaskbarButton(taskbar: HTMLElement, app: AppDefinition): void {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "taskbar-app";
+  button.dataset.appId = app.id;
+  button.innerHTML = `${icon(app.icon)}<span>${escapeHtml(app.name)}</span>`;
+  button.addEventListener("click", () => {
+    const windowElement = openWindows.get(app.id);
+    if (!windowElement) return;
+    if (activeAppId === app.id && !windowElement.classList.contains("minimized")) {
+      windowElement.classList.add("minimized");
+      activeAppId = null;
+      syncTaskbar(taskbar.closest(".desktop")?.parentElement);
+    } else {
+      windowElement.classList.remove("minimized");
+      focusWindow(windowElement, app.id);
+    }
+  });
+  taskbar.append(button);
+}
+
+function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string): void {
+  const titlebar = windowElement.querySelector<HTMLElement>(".window-titlebar");
+  const controls = windowElement.querySelectorAll<HTMLButtonElement>("[data-window-action]");
+  const resizeHandle = windowElement.querySelector<HTMLElement>(".window-resize-handle");
+
+  titlebar?.addEventListener("pointerdown", event => {
+    if ((event.target as HTMLElement).closest("button") || windowElement.classList.contains("maximized")) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startLeft = windowElement.offsetLeft;
+    const startTop = windowElement.offsetTop;
+    focusWindow(windowElement, appId);
+    titlebar.setPointerCapture(event.pointerId);
+    const move = (moveEvent: PointerEvent): void => {
+      const maxLeft = Math.max(0, windowElement.parentElement!.clientWidth - 160);
+      const maxTop = Math.max(0, windowElement.parentElement!.clientHeight - 80);
+      windowElement.style.left = `${Math.max(0, Math.min(maxLeft, startLeft + moveEvent.clientX - startX))}px`;
+      windowElement.style.top = `${Math.max(0, Math.min(maxTop, startTop + moveEvent.clientY - startY))}px`;
+    };
+    const finish = (): void => {
+      titlebar.removeEventListener("pointermove", move);
+      titlebar.removeEventListener("pointerup", finish);
+      titlebar.removeEventListener("pointercancel", finish);
+    };
+    titlebar.addEventListener("pointermove", move);
+    titlebar.addEventListener("pointerup", finish);
+    titlebar.addEventListener("pointercancel", finish);
+  });
+
+  resizeHandle?.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startWidth = windowElement.offsetWidth;
+    const startHeight = windowElement.offsetHeight;
+    resizeHandle.setPointerCapture(event.pointerId);
+    const move = (moveEvent: PointerEvent): void => {
+      const maxWidth = windowElement.parentElement!.clientWidth - windowElement.offsetLeft;
+      const maxHeight = windowElement.parentElement!.clientHeight - windowElement.offsetTop;
+      windowElement.style.width = `${Math.max(320, Math.min(maxWidth, startWidth + moveEvent.clientX - startX))}px`;
+      windowElement.style.height = `${Math.max(220, Math.min(maxHeight, startHeight + moveEvent.clientY - startY))}px`;
+    };
+    const finish = (): void => {
+      resizeHandle.removeEventListener("pointermove", move);
+      resizeHandle.removeEventListener("pointerup", finish);
+      resizeHandle.removeEventListener("pointercancel", finish);
+    };
+    resizeHandle.addEventListener("pointermove", move);
+    resizeHandle.addEventListener("pointerup", finish);
+    resizeHandle.addEventListener("pointercancel", finish);
+  });
+
+  controls.forEach(button => {
+    button.addEventListener("click", () => {
+      const action = button.dataset.windowAction;
+      if (action === "close") {
+        closeWindow(root, appId);
+      } else if (action === "minimize") {
+        windowElement.classList.add("minimized");
+        if (activeAppId === appId) activeAppId = null;
+        syncTaskbar(root);
+      } else if (action === "maximize") {
+        windowElement.classList.toggle("maximized");
+        button.setAttribute("aria-pressed", String(windowElement.classList.contains("maximized")));
+      }
+    });
+  });
+
+  windowElement.addEventListener("pointerdown", () => focusWindow(windowElement, appId));
+  windowElement.querySelector<HTMLSelectElement>("#theme-select")?.addEventListener("change", event => {
+    const theme = (event.target as HTMLSelectElement).value;
+    root.querySelector<HTMLElement>(".desktop")?.setAttribute("data-theme", theme);
+    localStorage.setItem("360os:theme", theme);
+  });
+}
+
+function focusWindow(windowElement: HTMLElement, appId: string): void {
+  highestZIndex += 1;
+  windowElement.style.zIndex = String(highestZIndex);
+  activeAppId = appId;
+  syncTaskbar(windowElement.closest(".desktop")?.parentElement);
+}
+
+function closeWindow(root: HTMLElement, appId: string): void {
+  const windowElement = openWindows.get(appId);
+  if (!windowElement) return;
+  appDisposers.get(appId)?.();
+  appDisposers.delete(appId);
+  windowElement.remove();
+  openWindows.delete(appId);
+  root.querySelector<HTMLElement>(`.taskbar-app[data-app-id="${appId}"]`)?.remove();
+  if (activeAppId === appId) activeAppId = null;
+  syncTaskbar(root);
+}
+
+function syncTaskbar(root: Element | null | undefined): void {
+  root?.querySelectorAll<HTMLElement>(".taskbar-app").forEach(button => {
+    const appId = button.dataset.appId;
+    const windowElement = appId ? openWindows.get(appId) : undefined;
+    button.classList.toggle("active", Boolean(appId && appId === activeAppId && windowElement && !windowElement.classList.contains("minimized")));
+  });
+}
+
+function toggleStartMenu(root: HTMLElement): void {
+  const menu = root.querySelector<HTMLElement>("#start-menu");
+  const button = root.querySelector<HTMLButtonElement>("#start-button");
+  if (!menu || !button) return;
+  menu.hidden = !menu.hidden;
+  button.setAttribute("aria-expanded", String(!menu.hidden));
+}
+
+function closeStartMenu(root: HTMLElement): void {
+  const menu = root.querySelector<HTMLElement>("#start-menu");
+  const button = root.querySelector<HTMLButtonElement>("#start-button");
+  if (menu) menu.hidden = true;
+  button?.setAttribute("aria-expanded", "false");
+}
+
+function escapeHtml(value: string): string {
+  const replacements: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;"
+  };
+  return value.replace(/[&<>"']/g, character => replacements[character] ?? character);
+}

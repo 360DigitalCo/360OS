@@ -1,0 +1,68 @@
+[
+  {
+    "id": "files",
+    "name": "Files",
+    "description": "Browse folders and manage files.",
+    "category": "System",
+    "icon": "files",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
+  },
+  {
+    "id": "terminal",
+    "name": "Terminal",
+    "description": "A real Linux shell running on a WebAssembly kernel.",
+    "category": "System",
+    "icon": "terminal",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
+  },
+  {
+    "id": "browser",
+    "name": "360 Browser",
+    "description": "Browse the web from your desktop.",
+    "category": "Internet",
+    "icon": "browser",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
+  },
+  {
+    "id": "settings",
+    "name": "Settings",
+    "description": "Configure the desktop and your session.",
+    "category": "System",
+    "icon": "settings",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
+  },
+  {
+    "id": "app-center",
+    "name": "App Center",
+    "description": "Explore applications registered with 360 OS.",
+    "category": "System",
+    "icon": "store",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
+  },
+  {
+    "id": "system-info",
+    "name": "System information",
+    "description": "View details about this 360 OS installation.",
+    "category": "System",
+    "icon": "system",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
+  }
+]

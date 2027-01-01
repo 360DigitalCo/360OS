@@ -1,79 +1,55 @@
 # 360 OS
 
-A native desktop environment built with Tauri and Rust, with a WebAssembly-powered Linux environment and a 360-account sign-in.
+A native Windows desktop environment built with Tauri and Rust, connected to a 360 account.
 
-## Project status
+## Current foundation
 
-The first foundation release establishes the native desktop shell, 360 account authentication, local OS session, app registry, and release pipeline. The Linux terminal is backed by the unkernel WebAssembly Linux runtime. Features are added as real capabilities rather than simulated commands.
+- Tauri 2 and Rust provide the Windows desktop host.
+- TypeScript and Vite build the desktop interface.
+- The desktop follows 360 Design 2.0 refined foundations and uses Didact Gothic.
+- Supabase Auth signs users in or creates their 360 account.
+- The desktop reads the signed-in user's row from the existing `public.profiles` table. The existing signup trigger creates that row. No database schema or RLS changes are made.
+- A versioned local application registry feeds the start menu and App Center.
+- The taskbar, app launcher, app windows, focus, minimize, maximize, resize, and close interactions are implemented.
+- The Terminal app runs a real Linux kernel compiled to WebAssembly using unkernel. It opens a PTY-backed shell in xterm.js.
+- unkernel's WASI Preview 1 host is started with the kernel, allowing executable `.wasm` programs to run as guest processes.
 
-## Stack
+## Terminal runtime
 
-- Tauri 2 and Rust for the native desktop host.
-- TypeScript, Vite, and the 360 Design 2.0 tokens for the interface.
-- Supabase Auth and the existing 360 `public.profiles` table for 360 accounts.
-- unkernel for a real Linux kernel compiled to WebAssembly and an interactive Linux shell.
-- xterm.js for terminal rendering and PTY interaction.
-- v86 remains a possible secondary whole-machine emulator for legacy x86 images. It is not the default Linux engine.
-- The local app registry is source controlled at `apps/registry.json`. No Supabase schema changes are needed for this first phase.
+[unkernel](https://github.com/pithings/unkernel) is the Linux kernel and process runtime, not a command simulator. Its kernel is compiled to WebAssembly and handles Linux syscalls, scheduling, memory management, and the guest shell. xterm.js renders the PTY and forwards input and terminal size changes.
 
-## Account model
+The first runtime boots unkernel's lightweight base Linux shell. It is a real Linux environment with a persistent guest data disk backed by the WebView's local IndexedDB storage, so guest file changes survive closing and reopening 360 OS on the same Windows profile. This data stays on the device and is not written to Supabase. The base shell does not yet include a full Alpine or Debian package image or a guest network backend; those are follow-up runtime tasks. Browser-hosted distro images require hosting the image yourself because upstream release assets are not CORS-enabled for the Web SDK.
 
-360 OS does not create a separate password or identity system. Users sign in or sign up with their existing 360 account. A 360 account is the OS identity. The desktop session is derived from the Supabase Auth session and the user's own row in `public.profiles`.
+The runtime also starts unkernel's WASI Preview 1 server. WASI `.wasm` programs that are placed in the guest filesystem and marked executable can be run from the Linux shell. This WASI host is a prototype and supports Preview 1 command modules, not WebAssembly Component Model packages.
 
-No service-role key or database password belongs in the client. The public Supabase publishable key is used with the signed-in user's JWT and existing RLS policies. Account creation writes through Supabase Auth, which is necessary for signup. The profile row is created by the existing 360 auth trigger.
+Reference projects have separate roles:
 
-## Applications
+- [unkernel](https://github.com/pithings/unkernel): primary real Linux kernel and WASM runtime.
+- [linuxontab](https://github.com/kilian-ai/linuxontab): terminal layout and PTY interaction reference.
+- [v86](https://github.com/copy/v86): optional x86 PC emulator for systems requiring hardware emulation. It is not the primary kernel.
+- [webassembly.sh](https://webassembly.sh/): WASM shell and application-runner inspiration.
+- [AnuraOS](https://github.com/MercuryWorkshop/anuraOS): desktop and extensible app-registry inspiration.
 
-The app catalog is a local, versioned registry. Each entry has an id, label, icon, category, launch target, and availability state. Built-in apps are desktop windows. Future installable WASM apps can be registered through the same contract after package validation and permissions are implemented.
+## 360 account
 
-## Terminal and Linux runtime
+Sign-in and account creation use the existing 360 Supabase Auth project. Signup sends the username as Auth metadata; the existing `handle_new_user` trigger creates the `public.profiles` row. The app only reads the signed-in user's profile fields. It does not create a separate OS identity or password.
 
-The terminal uses xterm.js for display and unkernel for the guest Linux kernel and shell. unkernel is a real Linux kernel compiled to WebAssembly, not a list of fake commands or a shell prompt simulation. The initial runtime boots its bundled base environment. A verified Alpine or Debian distro image and persistent guest disk can be enabled as the image and storage lifecycle is finalized.
+Only the public Supabase publishable key is used in the client. Never add a service-role key or database credential.
 
-The references have distinct roles:
+## Windows build
 
-- [unkernel](https://github.com/pithings/unkernel): primary Linux kernel and guest process/PTY runtime.
-- [linuxontab](https://github.com/kilian-ai/linuxontab): reference for an xterm terminal UI wired to a real guest.
-- [v86](https://github.com/copy/v86): optional whole-PC x86 emulator for images or systems that need hardware emulation.
-- [webassembly.sh](https://webassembly.sh/): reference for running standalone WASI packages as shell commands.
-- [AnuraOS](https://github.com/MercuryWorkshop/anuraOS): reference for an extensible desktop and application system.
+The distributable target is a Windows NSIS setup executable (`*-setup.exe`). The release workflow builds x64 Windows only and attaches the installer to a draft GitHub Release.
 
-### Licensing note
-
-unkernel's published package identifies the combination as MIT and GPL-2.0-only: its JavaScript SDK is MIT-licensed and the Linux kernel component is GPL-2.0-only. Keep its upstream license and source notices with distributed builds. The v86 project is BSD-2-Clause. Third-party notices are maintained in `THIRD-PARTY.md`.
-
-## Development
-
-Requirements: Node.js 24.20+, npm, Rust stable, and the Tauri platform prerequisites for your OS.
+Requirements: Node.js 24.20+, npm, Rust stable, Microsoft C++ Build Tools, and an Evergreen WebView2 runtime with JavaScript Promise Integration (Edge 137 or newer). The terminal checks for JSPI at startup and reports a clear compatibility error when it is unavailable.
 
 ```sh
 npm install
-npm run tauri dev
+npm run tauri:dev
+npm run tauri:build
 ```
 
-For a frontend-only preview:
+Run **Windows build** manually from Actions to produce a downloadable workflow artifact, or push a version tag such as `v0.1.0` to build the NSIS installer and attach it to a draft GitHub Release. The first installers are unsigned because no Windows code-signing certificate has been configured.
 
-```sh
-npm run dev
-```
+## Design
 
-Build the desktop app:
-
-```sh
-npm run tauri build
-```
-
-Supabase's 360 project URL and publishable key are public client configuration in `src/lib/supabase.ts`. They are not privileged credentials. Never add a service-role key.
-
-## Releases
-
-Push a version tag such as `v0.1.0` to build Windows, macOS, and Linux bundles and attach them to a draft GitHub Release. The workflow can also be started manually from Actions.
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-## Design references
-
-The design implementation follows [360 Design 2.0 refined foundations](https://github.com/360DigitalCo/Design/tree/design-v2/refined-foundations), with the identity and interface patterns from [360-Beta](https://github.com/360DigitalCo/360-Beta). OrbitOS and AnuraOS inform the desktop and app-launcher concepts. The product is not a web page styled as an OS: it is a native Tauri application with a local desktop session and a real Linux runtime.
+The interface follows [360 Design 2.0 refined foundations](https://github.com/360DigitalCo/Design/tree/design-v2/refined-foundations) and uses [360-Beta](https://github.com/360DigitalCo/360-Beta) as an additional visual reference. OrbitOS informs the desktop concept, while the original 360 OS implementation informs account and system behavior.

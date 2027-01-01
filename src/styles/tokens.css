@@ -1,0 +1,94 @@
+@font-face {
+  font-family: "Didact Gothic";
+  src: url("/assets/fonts/DidactGothic-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  font-family: "Didact Gothic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ref-brand-blue: #3B82F6;
+  --ref-brand-cyan: #06B6D4;
+  --ref-brand-navy: #0B1730;
+  --color-canvas: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-low: #F1F5F9;
+  --color-surface-high: #FFFFFF;
+  --color-surface-inset: #E9EEF5;
+  --color-text: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748B;
+  --color-outline: #CBD5E1;
+  --color-outline-strong: #94A3B8;
+  --color-primary: #2563EB;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #DBEAFE;
+  --color-on-primary-container: #1E3A8A;
+  --color-secondary: #0E7490;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #CFFAFE;
+  --color-on-secondary-container: #164E63;
+  --color-focus: #1D4ED8;
+  --color-success: #15803D;
+  --color-warning: #A16207;
+  --color-danger: #B91C1C;
+  --gradient-primary: linear-gradient(120deg, #3B82F6 0%, #06B6D4 100%);
+  --gradient-primary-foreground: #0B1730;
+  --shape-xs: 4px;
+  --shape-sm: 8px;
+  --shape-md: 12px;
+  --shape-lg: 16px;
+  --shape-xl: 20px;
+  --shape-full: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --motion-fast: 120ms;
+  --motion-standard: 180ms;
+  --motion-panel: 220ms;
+  --motion-dialog: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #0B1020;
+  --color-surface: #111827;
+  --color-surface-low: #151F31;
+  --color-surface-high: #1B2940;
+  --color-surface-inset: #080D18;
+  --color-text: #F1F5F9;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #94A3B8;
+  --color-outline: #334155;
+  --color-outline-strong: #64748B;
+  --color-primary: #60A5FA;
+  --color-on-primary: #0B1730;
+  --color-primary-container: #1E3A8A;
+  --color-on-primary-container: #DBEAFE;
+  --color-secondary: #22D3EE;
+  --color-on-secondary: #083344;
+  --color-secondary-container: #164E63;
+  --color-on-secondary-container: #CFFAFE;
+  --color-focus: #93C5FD;
+  --color-success: #4ADE80;
+  --color-warning: #FBBF24;
+  --color-danger: #F87171;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-standard: 0ms;
+    --motion-panel: 0ms;
+    --motion-dialog: 0ms;
+  }
+}
