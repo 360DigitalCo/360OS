@@ -10,10 +10,64 @@ permissions:
   contents: write
 
 jobs:
+  build-guest-image:
+    name: Build Alpine guest with 360 CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out 360 OS
+        uses: actions/checkout@v4
+
+      - name: Check out pinned unkernel source
+        uses: actions/checkout@v4
+        with:
+          repository: pithings/unkernel
+          ref: 8c60aa603a3e57e385b2abc7217702faf9a6cf81
+          path: unkernel-source
+
+      - name: Check out pinned 360 CLI source
+        uses: actions/checkout@v4
+        with:
+          repository: 360DigitalCo/360-CLI
+          ref: ae41046b4b61b098f64f5b088cab31def8539afa
+          path: cli-source
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.20.0
+
+      - name: Set up Zig
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.16.0
+
+      - name: Install host image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl python3 zstd
+
+      - name: Install 360 OS dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build the CLI-enabled Alpine image
+        run: bash scripts/build-guest-image.sh
+
+      - name: Upload the Alpine image
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpine-cli-image
+          path: src-tauri/resources/alpine-cli.erofs
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   build:
     name: Build 360 OS for Windows
+    needs: build-guest-image
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Check out source
@@ -32,6 +86,12 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Download the Alpine guest image
+        uses: actions/download-artifact@v4
+        with:
+          name: alpine-cli-image
+          path: src-tauri/resources
+
       - name: Build and attach the Windows installer to a draft release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: tauri-apps/tauri-action@v1
@@ -45,7 +105,8 @@ jobs:
           releaseBody: |
             Windows installer for 360 OS.
 
-            Download the NSIS setup executable from the assets below.
+            Includes the Orbit browser and the preinstalled 360 CLI Linux environment.
+            The Orbit source and license notices are bundled with the installer.
           releaseDraft: true
           prerelease: false
           generateReleaseNotes: true

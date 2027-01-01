@@ -1,5 +1,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { resolveResource } from "@tauri-apps/api/path";
 import { checkSupport, createKernel, serveWasiPrograms } from "unkernel/web";
 import type { KernelInstance, Pty } from "unkernel/web";
 import type { OSUser } from "../os/types";
@@ -8,8 +10,21 @@ import "@xterm/xterm/css/xterm.css";
 let kernelPromise: Promise<KernelInstance> | null = null;
 let wasiServer: ReturnType<typeof serveWasiPrograms> | null = null;
 
-const distroUrl = import.meta.env.VITE_UNKERNEL_DISTRO_URL?.trim() || "";
-const hasDistro = Boolean(distroUrl);
+const configuredDistroUrl = import.meta.env.VITE_UNKERNEL_DISTRO_URL?.trim() || "";
+const wispUrl = import.meta.env.VITE_UNKERNEL_WISP_URL?.trim() || "";
+let hasDistro = false;
+let hasGuestNetwork = false;
+
+async function resolveDistroUrl(): Promise<string> {
+  if (configuredDistroUrl) return configuredDistroUrl;
+
+  try {
+    const imagePath = await resolveResource("alpine-cli.erofs");
+    return convertFileSrc(imagePath);
+  } catch {
+    return "";
+  }
+}
 
 function getKernel(): Promise<KernelInstance> {
   if (!kernelPromise) {
@@ -29,10 +44,17 @@ async function bootKernel(): Promise<KernelInstance> {
     throw new Error("This WebView cannot run the Linux kernel: " + support.problems.join("; "));
   }
 
+  const distroUrl = await resolveDistroUrl();
+  hasDistro = Boolean(distroUrl);
+  hasGuestNetwork = Boolean(wispUrl);
+
   const kernel = await createKernel({
     worker: false,
     memoryMiB: 512,
     distro: distroUrl || undefined,
+    net: wispUrl
+      ? { kind: "net", backend: { kind: "wisp", servers: [wispUrl] } }
+      : undefined,
     disks: [{ kind: "data", template: "bundled" }],
     log: message => console.warn("[360 OS kernel]", message)
   });
@@ -274,9 +296,14 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     terminal.writeln("Kernel ready. Opening a Linux shell…");
     terminal.writeln("360 account identity: " + user.username);
     if (hasDistro) {
-      terminal.writeln("Distro image enabled. The guest user and sudo are provided by the distro.");
+      terminal.writeln("Alpine userland ready. Run \"360\" to open the preinstalled 360 CLI.");
+      terminal.writeln("The guest user has passwordless sudo inside this Linux environment.");
     } else {
-      terminal.writeln("Base BusyBox image: root shell, no sudo package. Set VITE_UNKERNEL_DISTRO_URL to enable a distro user and sudo.");
+      terminal.writeln("Base BusyBox image: root shell. The preinstalled CLI image is unavailable in this build.");
+      terminal.writeln("Set VITE_UNKERNEL_DISTRO_URL to use a hosted Alpine image.");
+    }
+    if (!hasGuestNetwork) {
+      terminal.writeln("Guest network is disabled. Set VITE_UNKERNEL_WISP_URL to a Wisp proxy for network commands.");
     }
     fitTerminal();
 

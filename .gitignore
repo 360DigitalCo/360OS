@@ -9,3 +9,11 @@ src-tauri/gen/
 *.log
 .DS_Store
 Thumbs.db
+
+
+# Generated native browser and guest image resources.
+.cache/
+unkernel-source/
+cli-source/
+src-tauri/resources/orbit/orbit.exe
+src-tauri/resources/alpine-cli.erofs

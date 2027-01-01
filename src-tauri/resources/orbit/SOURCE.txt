@@ -1,0 +1,14 @@
+Orbit browser binary included with 360 OS
+==========================================
+
+Source repository: https://github.com/360DigitalCo/Orbit
+Exact source commit: d808353f5d01c2a06b3af18a5069a9f89fb84f67
+Source tree: https://github.com/360DigitalCo/Orbit/tree/d808353f5d01c2a06b3af18a5069a9f89fb84f67
+
+License: GNU Affero General Public License version 3.0 only.
+The accompanying ORBIT-LICENSE.txt is the full license text.
+The accompanying CREDITS.md lists third-party components and notices.
+
+The Windows executable is built from the source commit above by the 360 OS
+Windows workflow. Orbit runs as a separate native browser window using the
+Windows WebView2 runtime.

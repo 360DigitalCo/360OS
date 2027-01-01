@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import registryData from "../../apps/registry.json";
 import { icon } from "./icons";
 import { mountTerminal } from "../apps/terminal";
@@ -33,6 +34,7 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
         `).join("")}
       </section>
       <section id="window-layer" class="window-layer" aria-label="Application windows"></section>
+      <div id="desktop-notice" class="desktop-notice" role="status" aria-live="polite"></div>
       <nav class="taskbar" aria-label="Desktop taskbar">
         <button id="start-button" class="start-button" type="button" aria-label="Open app menu" aria-expanded="false"><span class="start-mark">360</span></button>
         <div id="taskbar-apps" class="taskbar-apps"></div>
@@ -83,7 +85,7 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
   root.querySelectorAll<HTMLElement>("[data-open-app]").forEach(button => {
     button.addEventListener("click", () => {
       const appId = button.dataset.openApp;
-      if (appId) launchApp(root, appId);
+      if (appId) launchApp(root, appId, user);
       closeStartMenu(root);
     });
   });
@@ -110,9 +112,16 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
   }, { signal: desktopListeners.signal });
 }
 
-function launchApp(root: HTMLElement, appId: string): void {
+function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
   const definition = registry.find(app => app.id === appId);
   if (!definition || !definition.launchable) return;
+
+  if (appId === "browser") {
+    void invoke("launch_orbit", { url: null }).catch(error => {
+      showDesktopNotice(root, error instanceof Error ? error.message : String(error));
+    });
+    return;
+  }
 
   const existing = openWindows.get(appId);
   if (existing) {
@@ -290,6 +299,11 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       localStorage.setItem("360os:theme", theme);
     });
   }
+}
+
+function showDesktopNotice(root: HTMLElement, message: string): void {
+  const notice = root.querySelector<HTMLElement>("#desktop-notice");
+  if (notice) notice.textContent = message;
 }
 
 function focusWindow(windowElement: HTMLElement, appId: string): void {
