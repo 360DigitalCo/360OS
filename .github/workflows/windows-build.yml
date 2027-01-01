@@ -1,3 +1,4 @@
+# Keep the manual/tag build aligned with the Debian guest artifact contract.
 name: Windows build
 
 on:
