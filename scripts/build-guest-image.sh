@@ -113,6 +113,7 @@ KW_BASE_OUT="$BASE_OUT" \
 KW_DISTRO_OUT="$DISTRO_OUT" \
 KW_DISTRO_FORMATS=erofs \
 KW_360_CLI_DIR="$CLI_DIR" \
+KW_360OS_WHOAMI_ART="$ROOT_DIR/assets/cli/whoami.txt" \
   bash "$UNKERNEL_DIR/guest/build.sh" distro debian
 
 IMAGE="$DISTRO_OUT/debian.erofs"
