@@ -129,7 +129,13 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
   const script = hasDistro
     ? [
       "set -eu",
+      "if ! grep -q '^user:' /etc/group; then addgroup -g 1000 user || addgroup user; fi",
+      "if ! grep -q '^user:' /etc/passwd; then adduser -D -h /home/user -s /bin/ash -G user user || adduser -D user; fi",
+      "grep -q '^wheel:' /etc/group || addgroup wheel",
+      "addgroup user wheel 2>/dev/null || true",
       "mkdir -p /etc/profile.d /home/user",
+      "chown user:user /home/user",
+      "chmod 700 /home/user",
       "printf '%s' " + accountConfig + " > /home/user/.360os-account",
       "if [ ! -e /home/user/.360osrc ]; then printf '%s' " + shellConfig + " > /home/user/.360osrc; fi",
       "printf '%s' " + shellQuote([
@@ -159,7 +165,9 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
       ].join("\n")) + " > /etc/profile.d/kw-360os.sh",
       "chown user:user /home/user/.360os-account /home/user/.360osrc",
       "chmod 600 /home/user/.360os-account /home/user/.360osrc",
-      "chmod 644 /etc/profile.d/kw-360os.sh"
+      "chmod 644 /etc/profile.d/kw-360os.sh",
+      "id -u user >/dev/null",
+      "test \"$(id -gn user)\" = user"
     ].join("\n")
     : [
       "set -eu",

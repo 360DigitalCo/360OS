@@ -58,6 +58,20 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
         </div>
         <div class="start-menu-footer"><span class="start-user-name">${escapeHtml(user.displayName)}</span><button id="sign-out-button" type="button" class="sign-out-button">Sign out</button></div>
       </section>
+      <div id="run-dialog-backdrop" class="run-dialog-backdrop" hidden>
+        <section id="run-dialog" class="run-dialog" role="dialog" aria-modal="true" aria-labelledby="run-dialog-title">
+          <header class="run-dialog-header"><span class="run-dialog-mark">360</span><h2 id="run-dialog-title">Run</h2></header>
+          <form id="run-dialog-form">
+            <label for="run-dialog-input">Open an application or address</label>
+            <input id="run-dialog-input" name="command" type="text" autocomplete="off" spellcheck="false" placeholder="App name or https://example.com">
+            <p>Enter an app name such as Terminal, Files, Settings, or a web address.</p>
+            <div class="run-dialog-actions">
+              <button id="run-dialog-cancel" type="button" class="secondary-button">Cancel</button>
+              <button type="submit" class="run-dialog-open">Open</button>
+            </div>
+          </form>
+        </section>
+      </div>
     </main>
   `;
 
@@ -103,8 +117,25 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
     if (menu && !menu.hidden && !menu.contains(event.target) && !startButton?.contains(event.target)) closeStartMenu(root);
   }, { signal: desktopListeners.signal });
 
+  root.querySelector<HTMLButtonElement>("#run-dialog-cancel")?.addEventListener("click", () => closeRunDialog(root));
+  root.querySelector<HTMLElement>("#run-dialog-backdrop")?.addEventListener("pointerdown", event => {
+    if (event.target === event.currentTarget) closeRunDialog(root);
+  });
+  root.querySelector<HTMLFormElement>("#run-dialog-form")?.addEventListener("submit", event => {
+    event.preventDefault();
+    const input = root.querySelector<HTMLInputElement>("#run-dialog-input");
+    if (input) executeRunCommand(root, user, input.value);
+  });
+
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape") closeStartMenu(root);
+    if (event.key === "Escape") {
+      closeRunDialog(root);
+      closeStartMenu(root);
+    }
+    if ((event.metaKey && event.key.toLowerCase() === "r") || (event.altKey && event.key === "F2")) {
+      event.preventDefault();
+      openRunDialog(root);
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === " ") {
       event.preventDefault();
       toggleStartMenu(root);
@@ -299,6 +330,57 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       localStorage.setItem("360os:theme", theme);
     });
   }
+}
+
+function openRunDialog(root: HTMLElement): void {
+  closeStartMenu(root);
+  const backdrop = root.querySelector<HTMLElement>("#run-dialog-backdrop");
+  const input = root.querySelector<HTMLInputElement>("#run-dialog-input");
+  if (!backdrop || !input) return;
+  backdrop.hidden = false;
+  input.value = "";
+  input.focus();
+}
+
+function closeRunDialog(root: HTMLElement): void {
+  const backdrop = root.querySelector<HTMLElement>("#run-dialog-backdrop");
+  if (backdrop) backdrop.hidden = true;
+}
+
+function executeRunCommand(root: HTMLElement, user: OSUser, value: string): void {
+  const command = value.trim();
+  if (!command) return;
+
+  const app = registry.find(item =>
+    item.launchable &&
+    (item.id.toLowerCase() === command.toLowerCase() || item.name.toLowerCase() === command.toLowerCase())
+  );
+
+  if (app) {
+    closeRunDialog(root);
+    launchApp(root, app.id, user);
+    return;
+  }
+
+  let address = command;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) {
+    address = "https://" + address;
+  }
+
+  try {
+    const parsed = new URL(address);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      closeRunDialog(root);
+      void invoke("launch_orbit", { url: parsed.toString() }).catch(error => {
+        showDesktopNotice(root, error instanceof Error ? error.message : String(error));
+      });
+      return;
+    }
+  } catch {
+    // The input was not a valid URL; do not interpret it as a shell command.
+  }
+
+  showDesktopNotice(root, "No installed application or valid web address matches that entry.");
 }
 
 function showDesktopNotice(root: HTMLElement, message: string): void {

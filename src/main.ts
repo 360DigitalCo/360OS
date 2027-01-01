@@ -141,16 +141,18 @@ function renderAuthScreen(): void {
   }
 
   if (turnstileHost) {
+    setAuthStatus("Loading security verification…", "neutral");
     void mountTurnstile(turnstileHost, {
       onExpired(): void {
         setAuthStatus("The security check expired. Complete it again to continue.");
       },
-      onError(): void {
-        setAuthStatus("Cloudflare verification could not be completed. Check your connection and retry.");
+      onError(errorCode): void {
+        setAuthStatus("Cloudflare verification failed (" + errorCode + "). Retry the check or review the Turnstile domain settings.");
       }
     }).then(widget => {
       if (turnstileHost.isConnected) {
         turnstileWidget = widget;
+        setAuthStatus("Complete the security check to continue.", "neutral");
       } else {
         widget.remove();
       }

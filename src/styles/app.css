@@ -322,3 +322,185 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
     padding: 8px;
   }
 }
+
+
+/* Turnstile must have a real, visible layout box inside the authentication panel. */
+.turnstile-field {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px 0 3px;
+  border-top: 1px solid var(--color-outline);
+}
+.turnstile-label {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.turnstile-widget {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 66px;
+  overflow: visible;
+}
+.turnstile-widget > div {
+  max-width: 100%;
+}
+
+/* Cocoa / Aqua-inspired window materials and controls. */
+.desktop .taskbar {
+  inset: auto 50% 12px auto;
+  width: min(820px, calc(100% - 32px));
+  height: 58px;
+  justify-content: flex-start;
+  padding: 0 11px;
+  transform: translateX(50%);
+  border: 1px solid color-mix(in srgb, var(--desktop-text) 18%, transparent);
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--desktop-surface) 84%, transparent);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .12);
+  backdrop-filter: blur(24px) saturate(1.25);
+  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+}
+.desktop .start-button {
+  border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--desktop-accent) 19%, var(--desktop-surface)), var(--desktop-surface-low));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(0, 0, 0, .12);
+}
+.desktop .taskbar-app {
+  border-radius: 11px;
+}
+.desktop .taskbar-app:hover,
+.desktop .taskbar-app.active {
+  border-color: color-mix(in srgb, var(--desktop-text) 16%, transparent);
+  background: color-mix(in srgb, var(--desktop-text) 10%, transparent);
+}
+.desktop .os-window {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--desktop-surface) 92%, transparent);
+  box-shadow: 0 18px 52px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .11);
+  backdrop-filter: blur(20px) saturate(1.18);
+  -webkit-backdrop-filter: blur(20px) saturate(1.18);
+}
+.desktop .window-titlebar {
+  height: 44px;
+  min-height: 44px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--desktop-text) 8%, var(--desktop-surface-low)), var(--desktop-surface-low));
+}
+.desktop .window-control {
+  width: 14px;
+  height: 14px;
+  margin: 0 3px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, .13);
+  border-radius: 50%;
+  color: transparent;
+}
+.desktop .window-control .icon {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+}
+.desktop .window-control:nth-child(1) { background: linear-gradient(#FFE08A, #E5A72B); }
+.desktop .window-control:nth-child(2) { background: linear-gradient(#A7E5A0, #55B94C); }
+.desktop .window-control:nth-child(3) { background: linear-gradient(#FF9B91, #DF5148); }
+.desktop .window-control:hover .icon { opacity: .75; color: rgba(20, 30, 40, .8); }
+.desktop .start-menu {
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--desktop-surface) 88%, transparent);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .1);
+  backdrop-filter: blur(24px) saturate(1.22);
+  -webkit-backdrop-filter: blur(24px) saturate(1.22);
+}
+.desktop .desktop-icon-art,
+.desktop .start-app-icon,
+.desktop .registry-icon {
+  border-radius: 11px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--desktop-text) 7%, var(--desktop-surface)), var(--desktop-surface-low));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .11);
+}
+.desktop .taskbar-user,
+.desktop .sign-out-button,
+.desktop .settings-row select {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--desktop-surface-low) 82%, transparent);
+}
+.run-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(9, 15, 27, .36);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.run-dialog-backdrop[hidden] { display: none; }
+.run-dialog {
+  width: min(440px, 100%);
+  padding: 22px;
+  border: 1px solid color-mix(in srgb, var(--desktop-text) 18%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--desktop-surface) 94%, transparent);
+  color: var(--desktop-text);
+  box-shadow: 0 20px 54px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .13);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  animation: desktop-window-in var(--motion-panel) var(--ease-standard) both;
+}
+.run-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 18px;
+}
+.run-dialog-header h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 400;
+}
+.run-dialog-mark { color: var(--desktop-accent); font-size: 25px; letter-spacing: -.09em; }
+.run-dialog form { display: grid; gap: 9px; }
+.run-dialog label { color: var(--desktop-muted); font-size: 12px; }
+.run-dialog input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--desktop-outline);
+  border-radius: 9px;
+  background: var(--desktop-surface-low);
+  color: var(--desktop-text);
+}
+.run-dialog input:focus { border-color: var(--desktop-accent); outline: 2px solid color-mix(in srgb, var(--desktop-accent) 22%, transparent); }
+.run-dialog p { margin: 0; color: var(--desktop-muted); font-size: 11px; }
+.run-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.run-dialog-actions button {
+  min-width: 82px;
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.run-dialog .secondary-button {
+  border: 1px solid var(--desktop-outline);
+  background: transparent;
+  color: var(--desktop-text);
+}
+.run-dialog .run-dialog-open {
+  border: 1px solid color-mix(in srgb, var(--desktop-accent) 75%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--desktop-accent) 86%, white), var(--desktop-accent));
+  color: white;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+@media (max-width: 560px) {
+  .desktop .taskbar {
+    left: 8px;
+    right: 8px;
+    bottom: 7px;
+    width: auto;
+    transform: none;
+  }
+}
