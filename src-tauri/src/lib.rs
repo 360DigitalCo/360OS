@@ -31,7 +31,7 @@ impl Drop for OrbitChild {
 impl TaskManagerState {
     fn new() -> Self {
         Self {
-            system: Mutex::new(System::new_all().unwrap_or_default()),
+            system: Mutex::new(System::new_all()),
         }
     }
 }
