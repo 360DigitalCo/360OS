@@ -3,8 +3,6 @@ name: Windows build
 on:
   workflow_dispatch:
   push:
-    branches:
-      - "fix/cargo-package-name"
     tags:
       - "v*"
 
@@ -21,6 +19,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -52,12 +51,12 @@ jobs:
           prerelease: false
           generateReleaseNotes: true
 
-      - name: Build the Windows installer for a manual run or this fix branch
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
+      - name: Build the Windows installer for a manual run
+        if: github.event_name == 'workflow_dispatch'
         run: npm run tauri:build
 
-      - name: Upload the installer from a manual run or this fix branch
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
+      - name: Upload the installer from a manual run
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: 360-os-windows-x64
