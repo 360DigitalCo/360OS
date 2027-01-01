@@ -3,6 +3,8 @@ name: Windows build
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "fix/cargo-package-name"
     tags:
       - "v*"
 
@@ -50,12 +52,12 @@ jobs:
           prerelease: false
           generateReleaseNotes: true
 
-      - name: Build the Windows installer for a manual run
-        if: github.event_name == 'workflow_dispatch'
+      - name: Build the Windows installer for a manual run or this fix branch
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
         run: npm run tauri:build
 
-      - name: Upload the installer from a manual run
-        if: github.event_name == 'workflow_dispatch'
+      - name: Upload the installer from a manual run or this fix branch
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-artifact@v4
         with:
           name: 360-os-windows-x64
