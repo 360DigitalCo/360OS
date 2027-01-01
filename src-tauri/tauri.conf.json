@@ -25,15 +25,32 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: https://*.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost https://wiswfpfsjiowtrdyqpxy.supabase.co wss://wiswfpfsjiowtrdyqpxy.supabase.co https://challenges.cloudflare.com; font-src 'self' data:"
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: https://*.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; connect-src 'self' ipc: asset: http://ipc.localhost http://asset.localhost https://wiswfpfsjiowtrdyqpxy.supabase.co wss://wiswfpfsjiowtrdyqpxy.supabase.co https://challenges.cloudflare.com; font-src 'self' data:",
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$RESOURCE/**"
+        ]
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "category": "Utility",
     "shortDescription": "A desktop environment connected to your 360 account.",
     "longDescription": "360 OS is a native Windows desktop application built with Tauri and Rust.",
-    "icon": ["icons/icon.ico"]
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "resources/alpine-cli.erofs": "alpine-cli.erofs",
+      "resources/orbit/orbit.exe": "orbit/orbit.exe",
+      "resources/orbit/ORBIT-LICENSE.txt": "orbit/ORBIT-LICENSE.txt",
+      "resources/orbit/CREDITS.md": "orbit/CREDITS.md",
+      "resources/orbit/SOURCE.txt": "orbit/SOURCE.txt"
+    }
   }
 }
