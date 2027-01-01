@@ -109,7 +109,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .window-app-icon { display: flex; color: var(--desktop-muted); }
 .window-title { flex: 1; overflow: hidden; color: var(--desktop-text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .window-controls { display: flex; gap: 2px; }
-.window-control { width: 32px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--desktop-muted); }
+.window-control { width: 32px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--desktop-muted); transition: background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard); }
 .window-control:hover { background: color-mix(in srgb, var(--desktop-text) 9%, transparent); color: var(--desktop-text); }
 .window-control.close:hover { background: #B91C1C; color: white; }
 .window-control .icon { width: 15px; height: 15px; }
@@ -119,21 +119,22 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 .taskbar { position: absolute; inset: auto 0 0; z-index: 50; height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--desktop-outline); background: var(--desktop-surface); color: var(--desktop-text); }
 .start-button { width: 40px; height: 40px; flex: 0 0 auto; border: 1px solid var(--desktop-outline); border-radius: 13px; background: var(--desktop-surface-low); color: var(--desktop-accent); transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
-.start-button:hover, .start-button[aria-expanded="true"] { background: color-mix(in srgb, var(--ref-brand-blue) 14%, var(--desktop-surface)); }
+.start-button:hover, .start-button[aria-expanded="true"] { background: color-mix(in srgb, var(--desktop-accent) 14%, var(--desktop-surface)); }
 .start-mark { color: var(--desktop-accent); font-size: 17px; letter-spacing: -0.09em; }
 .taskbar-apps { height: 100%; min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; }
-.taskbar-app { max-width: 180px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--desktop-muted); font-size: 12px; white-space: nowrap; }
+.taskbar-app { max-width: 180px; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--desktop-muted); font-size: 12px; white-space: nowrap; transition: border-color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard); }
 .taskbar-app:hover, .taskbar-app.active { border-color: var(--desktop-outline); background: var(--desktop-surface-low); color: var(--desktop-text); }
-.taskbar-app.active::after { width: 4px; height: 4px; margin-left: auto; border-radius: 50%; background: var(--ref-brand-cyan); content: ""; }
+.taskbar-app.active::after { width: 4px; height: 4px; margin-left: auto; border-radius: 50%; background: var(--desktop-accent-secondary); content: ""; }
 .taskbar-app span { overflow: hidden; text-overflow: ellipsis; }
 .taskbar-app .icon { width: 17px; height: 17px; }
 .taskbar-tray { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.taskbar-user { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px 4px 5px; border: 1px solid var(--desktop-outline); border-radius: var(--shape-full); background: transparent; color: var(--desktop-text); font-size: 12px; }
+.taskbar-user { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px 4px 5px; border: 1px solid var(--desktop-outline); border-radius: var(--shape-full); background: transparent; color: var(--desktop-text); font-size: 12px; transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
 .taskbar-user:hover { background: var(--desktop-surface-low); }
 .user-avatar { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--desktop-accent); color: white; font-size: 12px; }
 
 .start-menu { position: absolute; left: 14px; bottom: 72px; z-index: 80; width: min(380px, calc(100vw - 28px)); max-height: min(620px, calc(100% - 92px)); overflow: auto; padding: 20px; border: 1px solid var(--desktop-outline); border-radius: var(--shape-xl); background: var(--desktop-surface); color: var(--desktop-text); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22); }
 .start-menu:not([hidden]) { animation: desktop-menu-in var(--motion-fast) var(--ease-standard) both; }
+.desktop .start-menu-mark { color: var(--desktop-accent); }
 .start-menu-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
 .start-menu-heading h2 { margin: 0; font-size: 19px; font-weight: 400; }
 .start-menu-heading p { margin: 4px 0 0; color: var(--desktop-muted); font-size: 12px; }
