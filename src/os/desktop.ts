@@ -9,9 +9,14 @@ const appDisposers = new Map<string, () => void>();
 let activeAppId: string | null = null;
 let highestZIndex = 20;
 let clockTimer: number | undefined;
+let desktopListeners: AbortController | null = null;
 
 export function mountDesktop(root: HTMLElement, user: OSUser): void {
   if (clockTimer !== undefined) window.clearInterval(clockTimer);
+  desktopListeners?.abort();
+  desktopListeners = new AbortController();
+  appDisposers.forEach(dispose => dispose());
+  appDisposers.clear();
 
   root.innerHTML = `
     <main class="desktop" data-style="signature">
@@ -92,7 +97,7 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
     const menu = root.querySelector<HTMLElement>("#start-menu");
     const startButton = root.querySelector<HTMLElement>("#start-button");
     if (menu && !menu.hidden && !menu.contains(event.target) && !startButton?.contains(event.target)) closeStartMenu(root);
-  });
+  }, { signal: desktopListeners.signal });
 
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") closeStartMenu(root);
@@ -100,7 +105,7 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
       event.preventDefault();
       toggleStartMenu(root);
     }
-  });
+  }, { signal: desktopListeners.signal });
 }
 
 function launchApp(root: HTMLElement, appId: string): void {
