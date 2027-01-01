@@ -49,6 +49,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
       const handleLoad = (): void => {
         const api = window.turnstile;
         if (!api) {
+          turnstilePromise = null;
           reject(new Error("Cloudflare Turnstile loaded without its API."));
           return;
         }
