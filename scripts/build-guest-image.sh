@@ -38,10 +38,13 @@ import sys
 build_file = Path(sys.argv[1])
 source = build_file.read_text()
 
-apk_marker = '\tdone <<< "$ALPINE_APKS"\n'
-apk_addition = apk_marker + """\tif [ -n "${KW_EXTRA_APK_DIR:-}" ]; then
-\t\tfind "$KW_EXTRA_APK_DIR" -maxdepth 1 -type f -name '*.apk' -exec cp -f {} "$stage/kw-apks/" \\;
-\tfi
+apk_marker = 'done <<< "$ALPINE_APKS"\n'
+apk_addition = apk_marker + """  if [ -n "${KW_EXTRA_APK_DIR:-}" ]; then
+    for package in "$KW_EXTRA_APK_DIR"/*.apk; do
+      [ -f "$package" ] || continue
+      cp -f "$package" "$stage/kw-apks/"
+    done
+  fi
 """
 if source.count(apk_marker) != 1:
     raise SystemExit("Could not locate the pinned Alpine package staging point.")
@@ -50,22 +53,22 @@ source = source.replace(apk_marker, apk_addition, 1)
 image_marker = 'distro_images alpine "$stage" "$ALPINE_TARBALL" "alpine-$ALPINE_VERSION" "${user_owner[@]}"\n'
 image_addition = """# 360 CLI, copied into the guest image after the offline APK install.
 if [ -n "${KW_360_CLI_DIR:-}" ]; then
-\tinstall -d "$stage/usr/share/360-cli/ui" "$stage/usr/bin"
-\tinstall -m 0755 "$KW_360_CLI_DIR/360.sh" "$stage/usr/share/360-cli/360.sh"
-\tinstall -m 0644 "$KW_360_CLI_DIR/chat.py" "$stage/usr/share/360-cli/chat.py"
-\tinstall -m 0644 "$KW_360_CLI_DIR/LICENSE" "$stage/usr/share/360-cli/LICENSE"
-\tinstall -m 0644 "$KW_360_CLI_DIR/README.md" "$stage/usr/share/360-cli/README.md"
-\tif [ -f "$KW_360_CLI_DIR/search.func" ]; then
-\t\tinstall -m 0644 "$KW_360_CLI_DIR/search.func" "$stage/usr/share/360-cli/search.func"
-\tfi
-\tif [ -f "$KW_360_CLI_DIR/ui/banner.txt" ]; then
-\t\tinstall -m 0644 "$KW_360_CLI_DIR/ui/banner.txt" "$stage/usr/share/360-cli/ui/banner.txt"
-\tfi
-\tcat > "$stage/usr/bin/360" <<'360CLI'
+  install -d "$stage/usr/share/360-cli/ui" "$stage/usr/bin"
+  install -m 0755 "$KW_360_CLI_DIR/360.sh" "$stage/usr/share/360-cli/360.sh"
+  install -m 0644 "$KW_360_CLI_DIR/chat.py" "$stage/usr/share/360-cli/chat.py"
+  install -m 0644 "$KW_360_CLI_DIR/LICENSE" "$stage/usr/share/360-cli/LICENSE"
+  install -m 0644 "$KW_360_CLI_DIR/README.md" "$stage/usr/share/360-cli/README.md"
+  if [ -f "$KW_360_CLI_DIR/search.func" ]; then
+    install -m 0644 "$KW_360_CLI_DIR/search.func" "$stage/usr/share/360-cli/search.func"
+  fi
+  if [ -f "$KW_360_CLI_DIR/ui/banner.txt" ]; then
+    install -m 0644 "$KW_360_CLI_DIR/ui/banner.txt" "$stage/usr/share/360-cli/ui/banner.txt"
+  fi
+  cat > "$stage/usr/bin/360" <<'360CLI'
 #!/usr/bin/env bash
 exec /usr/share/360-cli/360.sh "$@"
 360CLI
-\tchmod 0755 "$stage/usr/bin/360"
+  chmod 0755 "$stage/usr/bin/360"
 fi
 
 """ + image_marker
