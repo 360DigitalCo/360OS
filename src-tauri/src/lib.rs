@@ -161,6 +161,10 @@ mod embedded_orbit_window {
         ) -> i32;
         fn ShowWindow(window: Hwnd, command: i32) -> i32;
         fn IsWindow(window: Hwnd) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
         fn SetLastError(error: u32);
         fn GetLastError() -> u32;
     }
