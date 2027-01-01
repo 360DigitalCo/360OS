@@ -2,31 +2,46 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { resolveResource } from "@tauri-apps/api/path";
-import { checkSupport, createKernel, serveWasiPrograms } from "unkernel/web";
-import type { KernelInstance, Pty } from "unkernel/web";
+import { checkSupport, createKernel, opfsAvailable, serveWasiPrograms } from "unkernel/web";
+import type { KernelHandle, Pty } from "unkernel/web";
 import type { OSUser } from "../os/types";
 import "@xterm/xterm/css/xterm.css";
 
-let kernelPromise: Promise<KernelInstance> | null = null;
+let kernelPromise: Promise<KernelHandle> | null = null;
+let shutdownPromise: Promise<void> | null = null;
+let shellConfigPromise: Promise<void> | null = null;
+let shellConfigUsername = "";
 let wasiServer: ReturnType<typeof serveWasiPrograms> | null = null;
 
 const configuredDistroUrl = import.meta.env.VITE_UNKERNEL_DISTRO_URL?.trim() || "";
-const wispUrl = import.meta.env.VITE_UNKERNEL_WISP_URL?.trim() || "";
+const configuredWispUrl = import.meta.env.VITE_UNKERNEL_WISP_URL?.trim() || "";
+
+function getWispUrl(): string {
+  const saved = localStorage.getItem("360os:guest-wisp-url")?.trim() || "";
+  return saved || configuredWispUrl;
+}
 let hasDistro = false;
 let hasGuestNetwork = false;
+let hasGuestAccount = false;
+let guestUser = "root";
+let guestHome = "/root";
 
 async function resolveDistroUrl(): Promise<string> {
   if (configuredDistroUrl) return configuredDistroUrl;
 
   try {
-    const imagePath = await resolveResource("alpine-cli.erofs");
+    const imagePath = await resolveResource("debian-cli.erofs");
     return convertFileSrc(imagePath);
   } catch {
     return "";
   }
 }
 
-function getKernel(): Promise<KernelInstance> {
+function getKernel(): Promise<KernelHandle> {
+  if (shutdownPromise) {
+    return shutdownPromise.then(() => getKernel());
+  }
+
   if (!kernelPromise) {
     kernelPromise = bootKernel().catch(error => {
       kernelPromise = null;
@@ -37,7 +52,7 @@ function getKernel(): Promise<KernelInstance> {
   return kernelPromise;
 }
 
-async function bootKernel(): Promise<KernelInstance> {
+async function bootKernel(): Promise<KernelHandle> {
   const support = await checkSupport();
 
   if (!support.ok) {
@@ -45,19 +60,46 @@ async function bootKernel(): Promise<KernelInstance> {
   }
 
   const distroUrl = await resolveDistroUrl();
+  const wispUrl = getWispUrl();
   hasDistro = Boolean(distroUrl);
   hasGuestNetwork = Boolean(wispUrl);
 
-  const kernel = await createKernel({
-    worker: false,
-    memoryMiB: 512,
-    distro: distroUrl || undefined,
-    net: wispUrl
-      ? { kind: "net", backend: { kind: "wisp", servers: [wispUrl] } }
-      : undefined,
-    disks: [{ kind: "data", template: "bundled" }],
-    log: message => console.warn("[360 OS kernel]", message)
-  });
+  const network = wispUrl
+    ? { kind: "net" as const, backend: { kind: "wisp" as const, servers: [wispUrl] } }
+    : undefined;
+
+  let kernel: KernelHandle;
+  try {
+    const backend = await opfsAvailable() ? "opfs" : "idb";
+    kernel = await createKernel({
+      worker: true,
+      memoryMiB: 512,
+      distro: distroUrl || undefined,
+      net: network,
+      disks: [{ kind: "data", template: "bundled", backend }],
+      log: message => console.warn("[360 OS kernel]", message)
+    });
+    console.info("[360 OS] Linux filesystem storage:", backend === "opfs" ? "OPFS files" : "IndexedDB");
+  } catch (workerError) {
+    console.warn("[360 OS] Worker-backed guest startup failed; retrying with inline IndexedDB storage.", workerError);
+    kernel = await createKernel({
+      worker: false,
+      memoryMiB: 512,
+      distro: distroUrl || undefined,
+      net: network,
+      disks: [{ kind: "data", template: "bundled" }],
+      log: message => console.warn("[360 OS kernel]", message)
+    });
+  }
+
+  const accountCheck = await kernel.exec("id", ["-u", "user"], { user: "root" });
+  hasGuestAccount = accountCheck.exitCode === 0;
+  guestUser = hasDistro && hasGuestAccount ? "user" : "root";
+  guestHome = guestUser === "user" ? "/home/user" : "/root";
+
+  if (hasDistro && !hasGuestAccount) {
+    console.warn("[360 OS] Debian has no user account named 'user'. Opening a root shell rather than failing kwtty.");
+  }
 
   if (kernel.vsock) {
     try {
@@ -70,6 +112,35 @@ async function bootKernel(): Promise<KernelInstance> {
   }
 
   return kernel;
+}
+
+export function shutdownGuest(): Promise<void> {
+  if (shutdownPromise) return shutdownPromise;
+
+  const running = kernelPromise;
+  kernelPromise = null;
+  shellConfigPromise = null;
+  shellConfigUsername = "";
+
+  const server = wasiServer;
+  wasiServer = null;
+  server?.close();
+
+  if (!running) return Promise.resolve();
+
+  shutdownPromise = (async (): Promise<void> => {
+    try {
+      const kernel = await running;
+      await kernel.sync({ timeout: 10000 });
+      await kernel.stop({ reason: "360 OS account signed out" });
+    } catch (error) {
+      console.warn("[360 OS] The Linux guest could not shut down cleanly.", error);
+    }
+  })().finally(() => {
+    shutdownPromise = null;
+  });
+
+  return shutdownPromise;
 }
 
 function shellQuote(value: string): string {
@@ -111,6 +182,9 @@ function shellStartupConfig(): string {
     '    . "$HOME/.360osrc"',
     "  fi",
     '  if [ -n "${OS360_USERNAME:-}" ]; then',
+    '    if [ -r /usr/share/360-cli/ui/whoami.txt ]; then',
+    '      cat /usr/share/360-cli/ui/whoami.txt',
+    "    fi",
     '    printf \'%s\\n\' "$OS360_USERNAME"',
     "  else",
     "    command whoami",
@@ -122,14 +196,18 @@ function shellStartupConfig(): string {
   ].join("\n");
 }
 
-async function configureShell(kernel: KernelInstance, user: OSUser): Promise<void> {
+async function configureShell(kernel: KernelHandle, user: OSUser): Promise<void> {
   const accountConfig = shellQuote(accountShellConfig(user));
   const shellConfig = shellQuote(defaultShellConfig());
   const startup = shellQuote(shellStartupConfig());
-  const script = hasDistro
+  const script = hasDistro && hasGuestAccount
     ? [
       "set -eu",
-      "mkdir -p /etc/profile.d /home/user",
+      "id -u user >/dev/null",
+      "id -gn user >/dev/null",
+      "mkdir -p /etc/profile.d /home/user/Desktop /home/user/Documents /home/user/Downloads /home/user/Pictures /home/user/Music /home/user/Videos",
+      "chown user:user /home/user",
+      "chmod 700 /home/user",
       "printf '%s' " + accountConfig + " > /home/user/.360os-account",
       "if [ ! -e /home/user/.360osrc ]; then printf '%s' " + shellConfig + " > /home/user/.360osrc; fi",
       "printf '%s' " + shellQuote([
@@ -149,6 +227,9 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
         '    . "$HOME/.360osrc"',
         "  fi",
         '  if [ -n "${OS360_USERNAME:-}" ]; then',
+        '    if [ -r /usr/share/360-cli/ui/whoami.txt ]; then',
+        '      cat /usr/share/360-cli/ui/whoami.txt',
+        "    fi",
         '    printf \'%s\\n\' "$OS360_USERNAME"',
         "  else",
         "    command whoami",
@@ -159,22 +240,61 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
       ].join("\n")) + " > /etc/profile.d/kw-360os.sh",
       "chown user:user /home/user/.360os-account /home/user/.360osrc",
       "chmod 600 /home/user/.360os-account /home/user/.360osrc",
-      "chmod 644 /etc/profile.d/kw-360os.sh"
+      "chmod 644 /etc/profile.d/kw-360os.sh",
+      "id -u user >/dev/null",
+      "test \"$(id -gn user)\" = user"
     ].join("\n")
     : [
       "set -eu",
-      "mkdir -p /root",
+      "mkdir -p /root /etc/profile.d /home/user/Desktop /home/user/Documents /home/user/Downloads /home/user/Pictures /home/user/Music /home/user/Videos",
       "printf '%s' " + accountConfig + " > /root/.360os-account",
       "if [ ! -e /root/.360osrc ]; then printf '%s' " + shellConfig + " > /root/.360osrc; fi",
       "printf '%s' " + startup + " > /root/.360os-profile",
+      "printf '%s' " + startup + " > /etc/profile.d/kw-360os.sh",
       "chmod 600 /root/.360os-account /root/.360osrc",
-      "chmod 600 /root/.360os-profile"
+      "chmod 600 /root/.360os-profile",
+      "chmod 644 /etc/profile.d/kw-360os.sh"
     ].join("\n");
 
   const result = await kernel.exec("sh", ["-c", script], { user: "root" });
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.trim() || "The 360 OS shell configuration could not be installed.");
   }
+}
+
+export async function prepareGuest(user: OSUser): Promise<KernelHandle> {
+  const kernel = await getKernel();
+
+  if (hasDistro && (shellConfigUsername !== user.username || !shellConfigPromise)) {
+    shellConfigUsername = user.username;
+    shellConfigPromise = configureShell(kernel, user).catch(error => {
+      shellConfigPromise = null;
+      throw error;
+    });
+  }
+
+  await shellConfigPromise;
+  return kernel;
+}
+
+export async function runGuestCommand(
+  file: string,
+  user: OSUser,
+  args: readonly string[] = [],
+  options: { cwd?: string; user?: string; input?: Uint8Array | string } = {}
+): Promise<string> {
+  const kernel = await prepareGuest(user);
+  const result = await kernel.exec(file, args, {
+    user: options.user ?? guestUser,
+    cwd: options.cwd ?? guestHome,
+    input: options.input
+  });
+
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || file + " exited with status " + result.exitCode);
+  }
+
+  return result.stdout;
 }
 
 export async function mountTerminal(container: HTMLElement, user: OSUser): Promise<() => void> {
@@ -286,7 +406,7 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     if (disposed) return cleanup;
 
     try {
-      await configureShell(kernel, user);
+      await prepareGuest(user);
     } catch (error) {
       terminal.writeln("[360 OS] Shell customization could not be applied: " + errorMessage(error));
     }
@@ -296,14 +416,16 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     terminal.writeln("Kernel ready. Opening a Linux shell…");
     terminal.writeln("360 account identity: " + user.username);
     if (hasDistro) {
-      terminal.writeln("Alpine userland ready. Run \"360\" to open the preinstalled 360 CLI.");
-      terminal.writeln("The guest user has passwordless sudo inside this Linux environment.");
+      terminal.writeln("Debian userland ready. Run \"360\" to open the preinstalled 360 CLI.");
+    if (!hasGuestAccount) terminal.writeln("[360 OS] The Debian user account is missing. Opening a recovery root shell; sudo is not required.");
+      terminal.writeln("Use \"sudo apt install <package>\" to install packages.");
+      terminal.writeln("The Linux filesystem is stored persistently in 360 OS app data.");
     } else {
-      terminal.writeln("Base BusyBox image: root shell. The preinstalled CLI image is unavailable in this build.");
-      terminal.writeln("Set VITE_UNKERNEL_DISTRO_URL to use a hosted Alpine image.");
+      terminal.writeln("Base BusyBox image: root shell. The Debian guest image is unavailable in this build.");
+      terminal.writeln("Set VITE_UNKERNEL_DISTRO_URL to use a hosted Debian image.");
     }
     if (!hasGuestNetwork) {
-      terminal.writeln("Guest network is disabled. Set VITE_UNKERNEL_WISP_URL to a Wisp proxy for network commands.");
+      terminal.writeln("Guest network is disabled. Add a Wisp WebSocket URL in Settings to enable apt and network commands.");
     }
     fitTerminal();
 
@@ -311,8 +433,8 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
       cols: terminal.cols || 80,
       rows: terminal.rows || 24,
       term: "xterm-256color",
-      user: hasDistro ? "user" : "root",
-      cwd: hasDistro ? "/home/user" : "/root",
+      user: guestUser,
+      cwd: guestHome,
       env: {
         ENV: hasDistro ? "/usr/lib/kw/shrc" : "/root/.360os-profile"
       }

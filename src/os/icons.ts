@@ -5,6 +5,7 @@ const iconSources: Record<string, string> = {
   settings: "/assets/icons/apps/settings.svg",
   store: "/assets/icons/apps/app-center.svg",
   system: "/assets/icons/apps/system-info.svg",
+  "task-manager": "/assets/icons/apps/task-manager.svg",
   minimize: "/assets/icons/window/minimize.svg",
   maximize: "/assets/icons/window/maximize.svg",
   close: "/assets/icons/window/close.svg"

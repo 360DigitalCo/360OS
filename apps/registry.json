@@ -64,5 +64,16 @@
     "kind": "builtin",
     "availability": "available",
     "launchable": true
+  },
+  {
+    "id": "task-manager",
+    "name": "Task Manager",
+    "description": "Monitor processor, memory and running applications.",
+    "category": "System",
+    "icon": "task-manager",
+    "version": "0.1.0",
+    "kind": "builtin",
+    "availability": "available",
+    "launchable": true
   }
 ]

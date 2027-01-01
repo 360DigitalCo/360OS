@@ -2,7 +2,7 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import { createAuthSession } from "./auth/session";
 import { mountTurnstile, type TurnstileWidget } from "./auth/turnstile";
-import { mountDesktop } from "./os/desktop";
+import { disposeDesktop, mountDesktop } from "./os/desktop";
 import type { OSUser } from "./os/types";
 
 const appElement = document.querySelector<HTMLDivElement>("#app");
@@ -35,6 +35,7 @@ const auth = createAuthSession({
     mountDesktop(app, user);
   },
   onSignedOut(): void {
+    disposeDesktop(app);
     renderAuthScreen();
   },
   onStatus(message, tone): void {
@@ -52,6 +53,75 @@ const auth = createAuthSession({
     }
   }
 });
+
+function playStartupIntro(): Promise<void> {
+  app.innerHTML = `
+    <main class="startup-screen" aria-label="360 OS startup">
+      <video id="startup-video" class="startup-video" autoplay muted playsinline preload="auto" aria-label="360 OS startup animation">
+        <source src="/intro.mp4" type="video/mp4">
+      </video>
+      <div class="startup-controls">
+        <span class="startup-wordmark"><span class="brand-mark">360</span><span>OS</span></span>
+        <div class="startup-actions">
+          <button id="startup-sound" class="startup-control" type="button" aria-pressed="false">Enable sound</button>
+          <button id="startup-skip" class="startup-control startup-skip" type="button">Skip intro</button>
+        </div>
+      </div>
+      <div class="startup-progress" aria-hidden="true">
+        <div id="startup-progress-fill" class="startup-progress-fill"></div>
+      </div>
+    </main>
+  `;
+
+  const video = app.querySelector<HTMLVideoElement>("#startup-video");
+  const progress = app.querySelector<HTMLElement>("#startup-progress-fill");
+  const skip = app.querySelector<HTMLButtonElement>("#startup-skip");
+  const sound = app.querySelector<HTMLButtonElement>("#startup-sound");
+
+  if (!video) return Promise.resolve();
+
+  return new Promise(resolve => {
+    let finished = false;
+
+    const finish = (): void => {
+      if (finished) return;
+      finished = true;
+      video.pause();
+      video.removeAttribute("src");
+      video.querySelector("source")?.remove();
+      video.load();
+      resolve();
+    };
+
+    const updateProgress = (): void => {
+      if (!progress || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      const amount = Math.max(0, Math.min(1, video.currentTime / video.duration));
+      progress.style.transform = "scaleX(" + amount + ")";
+    };
+
+    video.addEventListener("timeupdate", updateProgress);
+    video.addEventListener("loadedmetadata", () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        finish();
+        return;
+      }
+      console.info("[360 OS] Startup intro duration:", video.duration.toFixed(3), "seconds");
+    }, { once: true });
+    video.addEventListener("ended", finish, { once: true });
+    video.addEventListener("error", finish, { once: true });
+    skip?.addEventListener("click", finish, { once: true });
+    sound?.addEventListener("click", () => {
+      video.muted = !video.muted;
+      sound.textContent = video.muted ? "Enable sound" : "Mute";
+      sound.setAttribute("aria-pressed", String(!video.muted));
+      if (!video.paused) return;
+      void video.play().catch(finish);
+    });
+
+    const playback = video.play();
+    if (playback) void playback.catch(finish);
+  });
+}
 
 function renderAuthScreen(): void {
   removeTurnstile();
@@ -91,7 +161,8 @@ function renderAuthScreen(): void {
           </div>
           <div class="turnstile-field">
             <div class="turnstile-label">Security verification</div>
-            <div id="turnstile-widget" class="turnstile-widget" aria-label="Cloudflare security verification"></div>
+            <div id="turnstile-widget" class="turnstile-widget cf-turnstile" data-sitekey="0x4AAAAAAFkrpeNNuDpfEolT" data-theme="auto" aria-label="Cloudflare security verification"></div>
+            <button id="turnstile-retry" class="turnstile-retry" type="button" hidden>Retry security verification</button>
           </div>
           <button id="auth-submit" class="primary-button" type="submit"></button>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite"></p>
@@ -140,23 +211,52 @@ function renderAuthScreen(): void {
     }
   }
 
-  if (turnstileHost) {
-    void mountTurnstile(turnstileHost, {
-      onExpired(): void {
-        setAuthStatus("The security check expired. Complete it again to continue.");
-      },
-      onError(): void {
-        setAuthStatus("Cloudflare verification could not be completed. Check your connection and retry.");
-      }
-    }).then(widget => {
+  setMode(authMode);
+
+  const retryTurnstile = app.querySelector<HTMLButtonElement>("#turnstile-retry");
+
+  const startTurnstile = async (): Promise<void> => {
+    if (!turnstileHost) return;
+
+    turnstileWidget?.remove();
+    turnstileWidget = null;
+    if (retryTurnstile) {
+      retryTurnstile.hidden = true;
+      retryTurnstile.disabled = true;
+    }
+    setAuthStatus("Loading security verification…", "neutral");
+
+    try {
+      const widget = await mountTurnstile(turnstileHost, {
+        onExpired(): void {
+          setAuthStatus("The security check expired. Complete it again to continue.");
+        },
+        onError(errorCode): void {
+          setAuthStatus("Cloudflare verification failed (" + errorCode + "). Retry the check or review the Turnstile domain settings.");
+          if (retryTurnstile) retryTurnstile.hidden = false;
+        }
+      });
+
       if (turnstileHost.isConnected) {
         turnstileWidget = widget;
+        setAuthStatus("Complete the security check to continue.", "neutral");
       } else {
         widget.remove();
       }
-    }).catch(error => {
+    } catch (error) {
       setAuthStatus(error instanceof Error ? error.message : "Security verification is unavailable.");
-    });
+      if (retryTurnstile) retryTurnstile.hidden = false;
+    } finally {
+      if (retryTurnstile) retryTurnstile.disabled = false;
+    }
+  };
+
+  retryTurnstile?.addEventListener("click", () => {
+    void startTurnstile();
+  });
+
+  if (turnstileHost) {
+    void startTurnstile();
   }
 
   signInTab?.addEventListener("click", () => setMode("sign-in"));
@@ -185,12 +285,13 @@ function renderAuthScreen(): void {
     });
   });
 
-  setMode(authMode);
 }
 
 window.addEventListener("360os:request-sign-out", () => {
   void auth.signOut();
 });
 
-renderAuthScreen();
-void auth.restore();
+void playStartupIntro().finally(() => {
+  renderAuthScreen();
+  void auth.restore();
+});
