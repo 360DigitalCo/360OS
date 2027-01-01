@@ -76,6 +76,7 @@ async function bootKernel(): Promise<KernelHandle> {
     kernel = await createKernel({
       worker: true,
       memoryMiB: 512,
+      shm: true,
       distro: distroUrl || undefined,
       net: network,
       disks: [{ kind: "data", template: "bundled", backend }],
@@ -87,6 +88,7 @@ async function bootKernel(): Promise<KernelHandle> {
     kernel = await createKernel({
       worker: false,
       memoryMiB: 512,
+      shm: true,
       distro: distroUrl || undefined,
       net: network,
       disks: [{ kind: "data", template: "bundled" }],

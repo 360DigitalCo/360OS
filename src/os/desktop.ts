@@ -1,9 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
 import registryData from "../../apps/registry.json";
 import { icon } from "./icons";
 import { mountTerminal, shutdownGuest } from "../apps/terminal";
 import { mountFiles } from "../apps/files";
 import { mountTaskManager } from "../apps/task-manager";
+import { mountGuestBrowser, openGuestBrowserUrl, showGuestBrowserError } from "../apps/guest-browser";
 import type { AppDefinition, OSUser } from "./types";
 
 const registry = registryData as AppDefinition[];
@@ -29,10 +29,7 @@ export function disposeDesktop(root: HTMLElement): void {
   activeAppId = null;
   root.querySelectorAll(".os-window").forEach(windowElement => windowElement.remove());
 
-  void Promise.all([
-    invoke("close_orbit"),
-    shutdownGuest()
-  ]).catch(error => {
+  void shutdownGuest().catch(error => {
     showDesktopNotice(root, error instanceof Error ? error.message : String(error));
   });
 }
@@ -175,7 +172,10 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser, initialUrl?: 
   const existing = openWindows.get(appId);
   if (existing) {
     existing.classList.remove("minimized");
-    if (appId === "browser") launchEmbeddedOrbit(existing, initialUrl);
+    if (appId === "browser" && initialUrl) {
+      const browserHost = existing.querySelector<HTMLElement>(".browser-mount");
+      if (browserHost) void openGuestBrowserUrl(browserHost, user, initialUrl).catch(error => showGuestBrowserError(browserHost, error));
+    }
     focusWindow(existing, appId);
     return;
   }
@@ -251,7 +251,13 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser, initialUrl?: 
   }
 
   if (appId === "browser") {
-    launchEmbeddedOrbit(windowElement, initialUrl);
+    const browserHost = windowElement.querySelector<HTMLElement>(".browser-mount");
+    if (browserHost) {
+      void mountGuestBrowser(browserHost, user, initialUrl).then(dispose => {
+        if (windowElement.isConnected) appDisposers.set(appId, dispose);
+        else dispose();
+      }).catch(error => showGuestBrowserError(browserHost, error));
+    }
   }
 
   createTaskbarButton(taskbar, definition);
@@ -298,7 +304,6 @@ function createTaskbarButton(taskbar: HTMLElement, app: AppDefinition): void {
     if (!windowElement) return;
     if (activeAppId === app.id && !windowElement.classList.contains("minimized")) {
       windowElement.classList.add("minimized");
-      if (app.id === "browser") updateOrbitBounds(windowElement, false);
       activeAppId = null;
       syncTaskbar(taskbar.closest(".desktop")?.parentElement);
     } else {
@@ -327,7 +332,6 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       const maxTop = Math.max(0, windowElement.parentElement!.clientHeight - 80);
       windowElement.style.left = `${Math.max(0, Math.min(maxLeft, startLeft + moveEvent.clientX - startX))}px`;
       windowElement.style.top = `${Math.max(0, Math.min(maxTop, startTop + moveEvent.clientY - startY))}px`;
-      if (appId === "browser") scheduleOrbitBounds(windowElement, true);
     };
     const finish = (): void => {
       titlebar.removeEventListener("pointermove", move);
@@ -351,7 +355,6 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       const maxHeight = windowElement.parentElement!.clientHeight - windowElement.offsetTop;
       windowElement.style.width = `${Math.max(320, Math.min(maxWidth, startWidth + moveEvent.clientX - startX))}px`;
       windowElement.style.height = `${Math.max(220, Math.min(maxHeight, startHeight + moveEvent.clientY - startY))}px`;
-      if (appId === "browser") scheduleOrbitBounds(windowElement, true);
     };
     const finish = (): void => {
       resizeHandle.removeEventListener("pointermove", move);
@@ -370,13 +373,11 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
         closeWindow(root, appId);
       } else if (action === "minimize") {
         windowElement.classList.add("minimized");
-        if (appId === "browser") updateOrbitBounds(windowElement, false);
         if (activeAppId === appId) activeAppId = null;
         syncTaskbar(root);
       } else if (action === "maximize") {
         windowElement.classList.toggle("maximized");
         button.setAttribute("aria-pressed", String(windowElement.classList.contains("maximized")));
-        if (appId === "browser") scheduleOrbitBounds(windowElement, true);
       }
     });
   });
@@ -435,16 +436,12 @@ function openRunDialog(root: HTMLElement): void {
   backdrop.hidden = false;
   input.value = "";
   input.focus();
-  const browserWindow = openWindows.get("browser");
-  if (browserWindow) updateOrbitBounds(browserWindow, false);
 }
 
 function closeRunDialog(root: HTMLElement): void {
   const backdrop = root.querySelector<HTMLElement>("#run-dialog-backdrop");
   if (backdrop) backdrop.hidden = true;
   if (activeAppId === "browser") {
-    const browserWindow = openWindows.get("browser");
-    if (browserWindow) updateOrbitBounds(browserWindow, true);
   }
 }
 
@@ -482,58 +479,6 @@ function executeRunCommand(root: HTMLElement, user: OSUser, value: string): void
   showDesktopNotice(root, "No installed application or valid web address matches that entry.");
 }
 
-let orbitBoundsFrame = 0;
-
-function getOrbitBounds(windowElement: HTMLElement): { x: number; y: number; width: number; height: number } | null {
-  const host = windowElement.querySelector<HTMLElement>(".browser-mount");
-  if (!host) return null;
-
-  const rect = host.getBoundingClientRect();
-  const scale = window.devicePixelRatio || 1;
-  const x = Math.round(rect.left * scale);
-  const y = Math.round(rect.top * scale);
-  const width = Math.max(1, Math.round(rect.width * scale));
-  const height = Math.max(1, Math.round(rect.height * scale));
-
-  if (width < 2 || height < 2) return null;
-  return { x, y, width, height };
-}
-
-function launchEmbeddedOrbit(windowElement: HTMLElement, url?: string): void {
-  const bounds = getOrbitBounds(windowElement);
-  if (!bounds) return;
-
-  void invoke("launch_orbit_embedded", {
-    ...bounds,
-    url: url ?? null
-  }).catch(error => {
-    const host = windowElement.querySelector<HTMLElement>(".browser-mount");
-    if (host) {
-      host.innerHTML = `<div class="browser-embed-error"><h2>Orbit could not start</h2><p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p></div>`;
-    }
-  });
-}
-
-function updateOrbitBounds(windowElement: HTMLElement, visible: boolean): void {
-  const bounds = getOrbitBounds(windowElement);
-  if (!bounds) {
-    void invoke("set_orbit_bounds", { x: 0, y: 0, width: 0, height: 0, visible: false }).catch(() => undefined);
-    return;
-  }
-
-  void invoke("set_orbit_bounds", { ...bounds, visible }).catch(error => {
-    showDesktopNotice(windowElement.closest<HTMLElement>(".desktop") ?? document.body, error instanceof Error ? error.message : String(error));
-  });
-}
-
-function scheduleOrbitBounds(windowElement: HTMLElement, visible: boolean): void {
-  if (orbitBoundsFrame) cancelAnimationFrame(orbitBoundsFrame);
-  orbitBoundsFrame = requestAnimationFrame(() => {
-    orbitBoundsFrame = 0;
-    updateOrbitBounds(windowElement, visible);
-  });
-}
-
 function showDesktopNotice(root: HTMLElement, message: string): void {
   const notice = root.querySelector<HTMLElement>("#desktop-notice");
   if (notice) notice.textContent = message;
@@ -545,21 +490,11 @@ function focusWindow(windowElement: HTMLElement, appId: string): void {
   activeAppId = appId;
   syncTaskbar(windowElement.closest(".desktop")?.parentElement);
 
-  const browserWindow = openWindows.get("browser");
-  if (browserWindow) {
-    updateOrbitBounds(browserWindow, appId === "browser" && !browserWindow.classList.contains("minimized"));
-  }
 }
 
 function closeWindow(root: HTMLElement, appId: string): void {
   const windowElement = openWindows.get(appId);
   if (!windowElement) return;
-  if (appId === "browser") {
-    updateOrbitBounds(windowElement, false);
-    void invoke("close_orbit").catch(error => {
-      showDesktopNotice(root, error instanceof Error ? error.message : String(error));
-    });
-  }
   appDisposers.get(appId)?.();
   appDisposers.delete(appId);
   windowElement.remove();
@@ -584,10 +519,6 @@ function toggleStartMenu(root: HTMLElement): void {
   menu.hidden = !menu.hidden;
   button.setAttribute("aria-expanded", String(!menu.hidden));
 
-  const browserWindow = openWindows.get("browser");
-  if (browserWindow) {
-    updateOrbitBounds(browserWindow, menu.hidden && activeAppId === "browser");
-  }
 }
 
 function closeStartMenu(root: HTMLElement): void {
@@ -597,9 +528,6 @@ function closeStartMenu(root: HTMLElement): void {
   button?.setAttribute("aria-expanded", "false");
 
   const browserWindow = openWindows.get("browser");
-  if (browserWindow && activeAppId === "browser") {
-    updateOrbitBounds(browserWindow, true);
-  }
 }
 
 function escapeHtml(value: string): string {

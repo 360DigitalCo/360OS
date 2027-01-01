@@ -10,19 +10,19 @@
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "tauri": "npm run build:orbit && tauri",
-    "tauri:dev": "npm run build:orbit && tauri dev",
-    "tauri:build": "npm run build:orbit && tauri build",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "build:guest-image": "bash scripts/build-guest-image.sh",
-    "build:orbit": "node scripts/build-orbit.mjs",
-    "prepare:resources": "npm run build:guest-image && npm run build:orbit"
+    "build:guest-orbit": "node scripts/build-orbit.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.121.0",
     "@tauri-apps/api": "2.13.0",
     "unkernel": "0.3.0-261211-8c60aa6",
     "@xterm/xterm": "6.0.0",
-    "@xterm/addon-fit": "0.11.0"
+    "@xterm/addon-fit": "0.11.0",
+    "wland": "0.1.0-261208-e72f4c9"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",

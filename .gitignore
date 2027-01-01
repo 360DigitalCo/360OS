@@ -17,3 +17,5 @@ unkernel-source/
 cli-source/
 src-tauri/resources/orbit/orbit.exe
 src-tauri/resources/alpine-cli.erofs
+
+src-tauri/resources/guest-orbit/orbit

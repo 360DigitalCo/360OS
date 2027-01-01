@@ -47,10 +47,6 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/orbit/orbit.exe": "orbit/orbit.exe",
-      "resources/orbit/ORBIT-LICENSE.txt": "orbit/ORBIT-LICENSE.txt",
-      "resources/orbit/CREDITS.md": "orbit/CREDITS.md",
-      "resources/orbit/SOURCE.txt": "orbit/SOURCE.txt",
       "resources/debian-cli.erofs": "debian-cli.erofs"
     }
   }
