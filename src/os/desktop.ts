@@ -83,7 +83,7 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
   root.querySelectorAll<HTMLElement>("[data-open-app]").forEach(button => {
     button.addEventListener("click", () => {
       const appId = button.dataset.openApp;
-      if (appId) launchApp(root, appId);
+      if (appId) launchApp(root, appId, user);
       closeStartMenu(root);
     });
   });
@@ -110,7 +110,7 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
   }, { signal: desktopListeners.signal });
 }
 
-function launchApp(root: HTMLElement, appId: string): void {
+function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
   const definition = registry.find(app => app.id === appId);
   if (!definition || !definition.launchable) return;
 
