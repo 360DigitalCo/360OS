@@ -147,7 +147,7 @@ function shellStartupConfig(): string {
   ].join("\n");
 }
 
-async function configureShell(kernel: KernelInstance, user: OSUser): Promise<void> {
+async function configureShell(kernel: KernelHandle, user: OSUser): Promise<void> {
   const accountConfig = shellQuote(accountShellConfig(user));
   const shellConfig = shellQuote(defaultShellConfig());
   const startup = shellQuote(shellStartupConfig());
