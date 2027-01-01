@@ -145,20 +145,14 @@ export function mountDesktop(root: HTMLElement, user: OSUser): void {
   }, { signal: desktopListeners.signal });
 }
 
-function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
+function launchApp(root: HTMLElement, appId: string, user: OSUser, initialUrl?: string): void {
   const definition = registry.find(app => app.id === appId);
   if (!definition || !definition.launchable) return;
-
-  if (appId === "browser") {
-    void invoke("launch_orbit", { url: null }).catch(error => {
-      showDesktopNotice(root, error instanceof Error ? error.message : String(error));
-    });
-    return;
-  }
 
   const existing = openWindows.get(appId);
   if (existing) {
     existing.classList.remove("minimized");
+    if (appId === "browser") launchEmbeddedOrbit(existing, initialUrl);
     focusWindow(existing, appId);
     return;
   }
@@ -233,6 +227,10 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
     }
   }
 
+  if (appId === "browser") {
+    launchEmbeddedOrbit(windowElement, initialUrl);
+  }
+
   createTaskbarButton(taskbar, definition);
   focusWindow(windowElement, appId);
   wireWindow(root, windowElement, appId);
@@ -247,7 +245,7 @@ function renderAppContent(app: AppDefinition): string {
     case "terminal":
       return `<div class="app-page app-terminal"><div class="terminal-toolbar"><span class="terminal-dot"></span><span>Linux terminal</span><span class="terminal-state" id="terminal-state">Starting</span></div><div class="terminal-mount"></div></div>`;
     case "browser":
-      return `<div class="app-page"><div class="app-page-heading"><h2>360 Browser</h2><p>Browse the web from your desktop.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("browser")}</span><h3>Browser integration is next</h3><p>A dedicated browsing app will live here.</p></div></div>`;
+      return `<div class="browser-mount" aria-label="Orbit browser"></div>`;
     case "settings":
       return `<div class="app-page"><div class="app-page-heading"><h2>Settings</h2><p>Make 360 OS work the way you do.</p></div><div class="settings-list">
         <div class="settings-row"><div><strong>Appearance</strong><p>Choose the desktop theme.</p></div><select id="theme-select" aria-label="Desktop theme"><option value="dark">Dark</option><option value="light">Light</option><option value="ocean">Ocean</option><option value="graphite">Graphite</option></select></div>
@@ -305,6 +303,7 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       const maxTop = Math.max(0, windowElement.parentElement!.clientHeight - 80);
       windowElement.style.left = `${Math.max(0, Math.min(maxLeft, startLeft + moveEvent.clientX - startX))}px`;
       windowElement.style.top = `${Math.max(0, Math.min(maxTop, startTop + moveEvent.clientY - startY))}px`;
+      if (appId === "browser") scheduleOrbitBounds(windowElement, true);
     };
     const finish = (): void => {
       titlebar.removeEventListener("pointermove", move);
@@ -328,6 +327,7 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       const maxHeight = windowElement.parentElement!.clientHeight - windowElement.offsetTop;
       windowElement.style.width = `${Math.max(320, Math.min(maxWidth, startWidth + moveEvent.clientX - startX))}px`;
       windowElement.style.height = `${Math.max(220, Math.min(maxHeight, startHeight + moveEvent.clientY - startY))}px`;
+      if (appId === "browser") scheduleOrbitBounds(windowElement, true);
     };
     const finish = (): void => {
       resizeHandle.removeEventListener("pointermove", move);
@@ -346,11 +346,13 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
         closeWindow(root, appId);
       } else if (action === "minimize") {
         windowElement.classList.add("minimized");
+        if (appId === "browser") updateOrbitBounds(windowElement, false);
         if (activeAppId === appId) activeAppId = null;
         syncTaskbar(root);
       } else if (action === "maximize") {
         windowElement.classList.toggle("maximized");
         button.setAttribute("aria-pressed", String(windowElement.classList.contains("maximized")));
+        if (appId === "browser") scheduleOrbitBounds(windowElement, true);
       }
     });
   });
@@ -409,11 +411,17 @@ function openRunDialog(root: HTMLElement): void {
   backdrop.hidden = false;
   input.value = "";
   input.focus();
+  const browserWindow = openWindows.get("browser");
+  if (browserWindow) updateOrbitBounds(browserWindow, false);
 }
 
 function closeRunDialog(root: HTMLElement): void {
   const backdrop = root.querySelector<HTMLElement>("#run-dialog-backdrop");
   if (backdrop) backdrop.hidden = true;
+  if (activeAppId === "browser") {
+    const browserWindow = openWindows.get("browser");
+    if (browserWindow) updateOrbitBounds(browserWindow, true);
+  }
 }
 
 function executeRunCommand(root: HTMLElement, user: OSUser, value: string): void {
@@ -440,9 +448,7 @@ function executeRunCommand(root: HTMLElement, user: OSUser, value: string): void
     const parsed = new URL(address);
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
       closeRunDialog(root);
-      void invoke("launch_orbit", { url: parsed.toString() }).catch(error => {
-        showDesktopNotice(root, error instanceof Error ? error.message : String(error));
-      });
+      launchApp(root, "browser", user, parsed.toString());
       return;
     }
   } catch {
@@ -450,6 +456,58 @@ function executeRunCommand(root: HTMLElement, user: OSUser, value: string): void
   }
 
   showDesktopNotice(root, "No installed application or valid web address matches that entry.");
+}
+
+let orbitBoundsFrame = 0;
+
+function getOrbitBounds(windowElement: HTMLElement): { x: number; y: number; width: number; height: number } | null {
+  const host = windowElement.querySelector<HTMLElement>(".browser-mount");
+  if (!host) return null;
+
+  const rect = host.getBoundingClientRect();
+  const scale = window.devicePixelRatio || 1;
+  const x = Math.round(rect.left * scale);
+  const y = Math.round(rect.top * scale);
+  const width = Math.max(1, Math.round(rect.width * scale));
+  const height = Math.max(1, Math.round(rect.height * scale));
+
+  if (width < 2 || height < 2) return null;
+  return { x, y, width, height };
+}
+
+function launchEmbeddedOrbit(windowElement: HTMLElement, url?: string): void {
+  const bounds = getOrbitBounds(windowElement);
+  if (!bounds) return;
+
+  void invoke("launch_orbit_embedded", {
+    ...bounds,
+    url: url ?? null
+  }).catch(error => {
+    const host = windowElement.querySelector<HTMLElement>(".browser-mount");
+    if (host) {
+      host.innerHTML = `<div class="browser-embed-error"><h2>Orbit could not start</h2><p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p></div>`;
+    }
+  });
+}
+
+function updateOrbitBounds(windowElement: HTMLElement, visible: boolean): void {
+  const bounds = getOrbitBounds(windowElement);
+  if (!bounds) {
+    void invoke("set_orbit_bounds", { x: 0, y: 0, width: 0, height: 0, visible: false }).catch(() => undefined);
+    return;
+  }
+
+  void invoke("set_orbit_bounds", { ...bounds, visible }).catch(error => {
+    showDesktopNotice(windowElement.closest(".desktop") ?? document.body, error instanceof Error ? error.message : String(error));
+  });
+}
+
+function scheduleOrbitBounds(windowElement: HTMLElement, visible: boolean): void {
+  if (orbitBoundsFrame) cancelAnimationFrame(orbitBoundsFrame);
+  orbitBoundsFrame = requestAnimationFrame(() => {
+    orbitBoundsFrame = 0;
+    updateOrbitBounds(windowElement, visible);
+  });
 }
 
 function showDesktopNotice(root: HTMLElement, message: string): void {
@@ -462,11 +520,17 @@ function focusWindow(windowElement: HTMLElement, appId: string): void {
   windowElement.style.zIndex = String(highestZIndex);
   activeAppId = appId;
   syncTaskbar(windowElement.closest(".desktop")?.parentElement);
+
+  const browserWindow = openWindows.get("browser");
+  if (browserWindow) {
+    updateOrbitBounds(browserWindow, appId === "browser" && !browserWindow.classList.contains("minimized"));
+  }
 }
 
 function closeWindow(root: HTMLElement, appId: string): void {
   const windowElement = openWindows.get(appId);
   if (!windowElement) return;
+  if (appId === "browser") updateOrbitBounds(windowElement, false);
   appDisposers.get(appId)?.();
   appDisposers.delete(appId);
   windowElement.remove();
