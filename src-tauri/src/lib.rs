@@ -126,17 +126,30 @@ mod embedded_orbit_window {
 
     const SW_HIDE: i32 = 0;
     const SW_SHOW: i32 = 5;
+    const GWL_STYLE: i32 = -16;
+    const WS_CHILD: isize = 0x4000_0000;
+    const WS_POPUP: isize = 0x8000_0000u32 as isize;
+    const WS_CAPTION: isize = 0x00C0_0000;
+    const WS_THICKFRAME: isize = 0x0004_0000;
+    const WS_SYSMENU: isize = 0x0008_0000;
+    const WS_MINIMIZEBOX: isize = 0x0002_0000;
+    const WS_MAXIMIZEBOX: isize = 0x0001_0000;
+    const WS_CLIPSIBLINGS: isize = 0x0400_0000;
+    const WS_CLIPCHILDREN: isize = 0x0200_0000;
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
 
     #[link(name = "user32")]
     extern "system" {
-        fn EnumChildWindows(
-            parent: Hwnd,
+        fn EnumWindows(
             callback: Option<unsafe extern "system" fn(Hwnd, isize) -> i32>,
             parameter: isize,
         ) -> i32;
         fn GetWindowThreadProcessId(window: Hwnd, process_id: *mut u32) -> u32;
+        fn GetWindowLongPtrW(window: Hwnd, index: i32) -> isize;
+        fn SetWindowLongPtrW(window: Hwnd, index: i32, value: isize) -> isize;
+        fn SetParent(window: Hwnd, parent: Hwnd) -> Hwnd;
         fn SetWindowPos(
             window: Hwnd,
             insert_after: Hwnd,
@@ -148,6 +161,8 @@ mod embedded_orbit_window {
         ) -> i32;
         fn ShowWindow(window: Hwnd, command: i32) -> i32;
         fn IsWindow(window: Hwnd) -> i32;
+        fn SetLastError(error: u32);
+        fn GetLastError() -> u32;
     }
 
     struct Search {
@@ -155,7 +170,7 @@ mod embedded_orbit_window {
         found: isize,
     }
 
-    unsafe extern "system" fn find_child(window: Hwnd, parameter: isize) -> i32 {
+    unsafe extern "system" fn find_window(window: Hwnd, parameter: isize) -> i32 {
         let search = &mut *(parameter as *mut Search);
         let mut process_id = 0;
         GetWindowThreadProcessId(window, &mut process_id);
@@ -168,16 +183,15 @@ mod embedded_orbit_window {
         }
     }
 
-    pub fn find_child_window(parent: isize, process_id: u32) -> Option<isize> {
+    pub fn find_top_level_window(process_id: u32) -> Option<isize> {
         let mut search = Search {
             process_id,
             found: 0,
         };
 
         unsafe {
-            EnumChildWindows(
-                parent as Hwnd,
-                Some(find_child),
+            EnumWindows(
+                Some(find_window),
                 &mut search as *mut Search as isize,
             );
         }
@@ -185,7 +199,67 @@ mod embedded_orbit_window {
         (search.found != 0).then_some(search.found)
     }
 
-    pub fn position(window: isize, x: i32, y: i32, width: u32, height: u32, visible: bool) -> Result<(), String> {
+    pub fn attach_and_position(
+        window: isize,
+        parent: isize,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) -> Result<(), String> {
+        let hwnd = window as Hwnd;
+        let parent = parent as Hwnd;
+
+        unsafe {
+            if IsWindow(hwnd) == 0 || IsWindow(parent) == 0 {
+                return Err("The embedded Orbit or 360 OS window is no longer available.".into());
+            }
+
+            let current_style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+            let new_style = (current_style
+                & !(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX))
+                | WS_CHILD
+                | WS_CLIPSIBLINGS
+                | WS_CLIPCHILDREN;
+
+            SetLastError(0);
+            let previous_style = SetWindowLongPtrW(hwnd, GWL_STYLE, new_style);
+            if previous_style == 0 && GetLastError() != 0 {
+                return Err("Windows could not prepare the Orbit child-window style.".into());
+            }
+
+            SetLastError(0);
+            let previous_parent = SetParent(hwnd, parent);
+            if previous_parent.is_null() && GetLastError() != 0 {
+                return Err("Windows could not attach Orbit to the 360 OS window.".into());
+            }
+
+            if SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                x,
+                y,
+                width.min(i32::MAX as u32) as i32,
+                height.min(i32::MAX as u32) as i32,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            ) == 0 {
+                return Err("Windows could not position the embedded Orbit window.".into());
+            }
+
+            ShowWindow(hwnd, SW_SHOW);
+        }
+
+        Ok(())
+    }
+
+    pub fn position(
+        window: isize,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+        visible: bool,
+    ) -> Result<(), String> {
         let hwnd = window as Hwnd;
 
         unsafe {
@@ -356,11 +430,6 @@ fn launch_orbit_embedded(
             .args([
                 "--new-instance".to_string(),
                 "--360os-embedded".to_string(),
-                format!("--360os-parent-hwnd={parent}"),
-                format!("--360os-x={x}"),
-                format!("--360os-y={y}"),
-                format!("--360os-width={width}"),
-                format!("--360os-height={height}"),
             ])
             .creation_flags(0x08000000)
             .stdin(Stdio::null())
@@ -378,7 +447,7 @@ fn launch_orbit_embedded(
         let mut child_window = None;
 
         for _ in 0..80 {
-            if let Some(hwnd) = embedded_orbit_window::find_child_window(parent, process_id) {
+            if let Some(hwnd) = embedded_orbit_window::find_top_level_window(process_id) {
                 child_window = Some(hwnd);
                 break;
             }
@@ -401,7 +470,7 @@ fn launch_orbit_embedded(
             }
         };
 
-        embedded_orbit_window::position(hwnd, x, y, width, height, true)?;
+        embedded_orbit_window::attach_and_position(hwnd, parent, x, y, width, height)?;
         *slot = Some(OrbitChild { process, hwnd });
 
         Ok(())
