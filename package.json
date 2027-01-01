@@ -10,9 +10,9 @@
     "dev": "vite --host 127.0.0.1 --port 1420",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri": "node scripts/build-orbit.mjs && tauri",
+    "tauri:dev": "node scripts/build-orbit.mjs && tauri dev",
+    "tauri:build": "node scripts/build-orbit.mjs && tauri build"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.121.0",
