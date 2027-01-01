@@ -17,6 +17,7 @@ interface SubmitCredentials {
   email: string;
   password: string;
   username?: string;
+  captchaToken: string;
 }
 
 interface ProfileRecord {
@@ -131,6 +132,7 @@ export function createAuthSession(callbacks: AuthCallbacks) {
           email: credentials.email,
           password: credentials.password,
           options: {
+            captchaToken: credentials.captchaToken,
             data: { username }
           }
         });
@@ -150,7 +152,10 @@ export function createAuthSession(callbacks: AuthCallbacks) {
 
       const { data, error } = await supabase.auth.signInWithPassword({
         email: credentials.email,
-        password: credentials.password
+        password: credentials.password,
+        options: {
+          captchaToken: credentials.captchaToken
+        }
       });
 
       if (error) {
