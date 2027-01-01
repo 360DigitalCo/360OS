@@ -48,7 +48,7 @@ npm run tauri:dev
 npm run tauri:build
 ```
 
-Push a version tag such as `v0.1.0` to create a draft release with the Windows installer attached.
+Run **Windows build** manually from Actions to produce a downloadable workflow artifact, or push a version tag such as `v0.1.0` to build the NSIS installer and attach it to a draft GitHub Release. The first installers are unsigned because no Windows code-signing certificate has been configured.
 
 ## Design
 
