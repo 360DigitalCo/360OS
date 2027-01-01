@@ -18,7 +18,7 @@ A native Windows desktop environment built with Tauri and Rust, connected to a 3
 
 [unkernel](https://github.com/pithings/unkernel) is the Linux kernel and process runtime, not a command simulator. Its kernel is compiled to WebAssembly and handles Linux syscalls, scheduling, memory management, and the guest shell. xterm.js renders the PTY and forwards input and terminal size changes.
 
-The first runtime boots unkernel's lightweight base Linux shell. It is a real Linux environment, but does not yet include a full Alpine or Debian package image, a persistent disk, or a guest network backend. Those are follow-up runtime tasks. Browser-hosted distro images require hosting the image yourself because upstream release assets are not CORS-enabled for the Web SDK.
+The first runtime boots unkernel's lightweight base Linux shell. It is a real Linux environment with a persistent guest data disk backed by the WebView's local IndexedDB storage, so guest file changes survive closing and reopening 360 OS on the same Windows profile. This data stays on the device and is not written to Supabase. The base shell does not yet include a full Alpine or Debian package image or a guest network backend; those are follow-up runtime tasks. Browser-hosted distro images require hosting the image yourself because upstream release assets are not CORS-enabled for the Web SDK.
 
 The runtime also starts unkernel's WASI Preview 1 server. WASI `.wasm` programs that are placed in the guest filesystem and marked executable can be run from the Linux shell. This WASI host is a prototype and supports Preview 1 command modules, not WebAssembly Component Model packages.
 

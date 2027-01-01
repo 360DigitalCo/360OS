@@ -28,6 +28,7 @@ async function bootKernel(): Promise<KernelInstance> {
   const kernel = await createKernel({
     worker: false,
     memoryMiB: 512,
+    disks: [{ kind: "data", template: "bundled" }],
     log: message => console.warn("[360 OS kernel]", message)
   });
 
