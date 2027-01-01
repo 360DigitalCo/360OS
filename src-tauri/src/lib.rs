@@ -1,5 +1,9 @@
-use std::sync::Mutex;
-use std::process::Stdio;
+use std::{
+    process::{Child, Command, Stdio},
+    sync::Mutex,
+    thread,
+    time::Duration,
+};
 
 use serde::Serialize;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
@@ -7,6 +11,22 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 struct TaskManagerState {
     system: Mutex<System>,
 }
+
+struct OrbitEmbeddingState {
+    child: Mutex<Option<OrbitChild>>,
+}
+
+struct OrbitChild {
+    process: Child,
+    hwnd: isize,
+}
+
+impl Drop for OrbitChild {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+    }
+}
+
 
 impl TaskManagerState {
     fn new() -> Self {
@@ -98,6 +118,100 @@ fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<Ta
     })
 }
 
+#[cfg(windows)]
+mod embedded_orbit_window {
+    use std::ffi::c_void;
+
+    type Hwnd = *mut c_void;
+
+    const SW_HIDE: i32 = 0;
+    const SW_SHOW: i32 = 5;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_NOZORDER: u32 = 0x0004;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumChildWindows(
+            parent: Hwnd,
+            callback: Option<unsafe extern "system" fn(Hwnd, isize) -> i32>,
+            parameter: isize,
+        ) -> i32;
+        fn GetWindowThreadProcessId(window: Hwnd, process_id: *mut u32) -> u32;
+        fn SetWindowPos(
+            window: Hwnd,
+            insert_after: Hwnd,
+            x: i32,
+            y: i32,
+            width: i32,
+            height: i32,
+            flags: u32,
+        ) -> i32;
+        fn ShowWindow(window: Hwnd, command: i32) -> i32;
+        fn IsWindow(window: Hwnd) -> i32;
+    }
+
+    struct Search {
+        process_id: u32,
+        found: isize,
+    }
+
+    unsafe extern "system" fn find_child(window: Hwnd, parameter: isize) -> i32 {
+        let search = &mut *(parameter as *mut Search);
+        let mut process_id = 0;
+        GetWindowThreadProcessId(window, &mut process_id);
+
+        if process_id == search.process_id {
+            search.found = window as isize;
+            0
+        } else {
+            1
+        }
+    }
+
+    pub fn find_child_window(parent: isize, process_id: u32) -> Option<isize> {
+        let mut search = Search {
+            process_id,
+            found: 0,
+        };
+
+        unsafe {
+            EnumChildWindows(
+                parent as Hwnd,
+                Some(find_child),
+                &mut search as *mut Search as isize,
+            );
+        }
+
+        (search.found != 0).then_some(search.found)
+    }
+
+    pub fn position(window: isize, x: i32, y: i32, width: u32, height: u32, visible: bool) -> Result<(), String> {
+        let hwnd = window as Hwnd;
+
+        unsafe {
+            if IsWindow(hwnd) == 0 {
+                return Err("The embedded Orbit window is no longer available.".into());
+            }
+
+            if SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                x,
+                y,
+                width.min(i32::MAX as u32) as i32,
+                height.min(i32::MAX as u32) as i32,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            ) == 0 {
+                return Err("Windows could not position the embedded Orbit window.".into());
+            }
+
+            ShowWindow(hwnd, if visible { SW_SHOW } else { SW_HIDE });
+        }
+
+        Ok(())
+    }
+}
+
 #[tauri::command]
 fn launch_orbit(app: tauri::AppHandle, url: Option<String>) -> Result<(), String> {
     #[cfg(not(windows))]
@@ -145,11 +259,203 @@ fn launch_orbit(app: tauri::AppHandle, url: Option<String>) -> Result<(), String
     }
 }
 
+#[tauri::command]
+fn launch_orbit_embedded(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, OrbitEmbeddingState>,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    url: Option<String>,
+) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        let _ = (app, state, x, y, width, height, url);
+        return Err("Embedded Orbit is currently supported on Windows builds.".into());
+    }
+
+    #[cfg(windows)]
+    {
+        use tauri::Manager;
+        use std::{path::Path, os::windows::process::CommandExt};
+
+        if width < 240 || height < 160 || width > 10000 || height > 10000 {
+            return Err("The embedded browser bounds are outside the supported size.".into());
+        }
+
+        let address = url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+
+        if let Some(address) = address {
+            let parsed = tauri::Url::parse(address)
+                .map_err(|_| "Enter a valid web address for Orbit.".to_string())?;
+            if parsed.scheme() != "https" && parsed.scheme() != "http" {
+                return Err("Orbit only accepts HTTP and HTTPS links from 360 OS.".into());
+            }
+            if address.len() > 4096 || address.contains('\0') {
+                return Err("The address is too long or contains an invalid character.".into());
+            }
+        }
+
+        let executable = app
+            .path()
+            .resolve("orbit/orbit.exe", tauri::path::BaseDirectory::Resource)
+            .map_err(|error| format!("Could not locate Orbit: {error}"))?;
+
+        if !Path::new(&executable).is_file() {
+            return Err("Orbit is missing from this 360 OS installation.".into());
+        }
+
+        let parent = app
+            .get_webview_window("main")
+            .ok_or_else(|| "The 360 OS main window is unavailable.".to_string())?
+            .hwnd()
+            .map_err(|error| format!("Could not access the 360 OS window handle: {error}"))?
+            .0 as isize;
+
+        let mut slot = state
+            .child
+            .lock()
+            .map_err(|_| "The embedded browser state is unavailable.".to_string())?;
+
+        let running = match slot.as_mut() {
+            Some(child) => child
+                .process
+                .try_wait()
+                .map_err(|error| format!("Could not inspect Orbit's process: {error}"))?
+                .is_none(),
+            None => false,
+        };
+
+        if running {
+            if let Some(address) = address {
+                Command::new(&executable)
+                    .arg("--360os-embedded")
+                    .arg(address)
+                    .creation_flags(0x08000000)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map_err(|error| format!("Could not open the link in Orbit: {error}"))?;
+            }
+
+            let child = slot.as_ref().expect("running child is present");
+            return embedded_orbit_window::position(child.hwnd, x, y, width, height, true);
+        }
+
+        *slot = None;
+
+        let mut command = Command::new(&executable);
+        command
+            .args([
+                "--new-instance".to_string(),
+                "--360os-embedded".to_string(),
+                format!("--360os-parent-hwnd={parent}"),
+                format!("--360os-x={x}"),
+                format!("--360os-y={y}"),
+                format!("--360os-width={width}"),
+                format!("--360os-height={height}"),
+            ])
+            .creation_flags(0x08000000)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+
+        if let Some(address) = address {
+            command.arg(address);
+        }
+
+        let mut process = command
+            .spawn()
+            .map_err(|error| format!("Could not start embedded Orbit: {error}"))?;
+        let process_id = process.id();
+        let mut child_window = None;
+
+        for _ in 0..80 {
+            if let Some(hwnd) = embedded_orbit_window::find_child_window(parent, process_id) {
+                child_window = Some(hwnd);
+                break;
+            }
+
+            if let Some(status) = process
+                .try_wait()
+                .map_err(|error| format!("Could not inspect Orbit's startup: {error}"))?
+            {
+                return Err(format!("Orbit exited during startup ({status})."));
+            }
+
+            thread::sleep(Duration::from_millis(100));
+        }
+
+        let hwnd = match child_window {
+            Some(hwnd) => hwnd,
+            None => {
+                let _ = process.kill();
+                return Err("Orbit did not create its embedded browser window.".into());
+            }
+        };
+
+        embedded_orbit_window::position(hwnd, x, y, width, height, true)?;
+        *slot = Some(OrbitChild { process, hwnd });
+
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn set_orbit_bounds(
+    state: tauri::State<'_, OrbitEmbeddingState>,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    visible: bool,
+) -> Result<(), String> {
+    #[cfg(not(windows))]
+    {
+        let _ = (state, x, y, width, height, visible);
+        return Ok(());
+    }
+
+    #[cfg(windows)]
+    {
+        if width == 0 || height == 0 {
+            return Ok(());
+        }
+
+        let mut slot = state
+            .child
+            .lock()
+            .map_err(|_| "The embedded browser state is unavailable.".to_string())?;
+
+        let Some(child) = slot.as_mut() else {
+            return Ok(());
+        };
+
+        if child
+            .process
+            .try_wait()
+            .map_err(|error| format!("Could not inspect Orbit's process: {error}"))?
+            .is_some()
+        {
+            *slot = None;
+            return Ok(());
+        }
+
+        embedded_orbit_window::position(child.hwnd, x, y, width, height, visible)
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(TaskManagerState::new())
-        .invoke_handler(tauri::generate_handler![launch_orbit, task_manager_snapshot])
+        .manage(OrbitEmbeddingState { child: Mutex::new(None) })
+        .invoke_handler(tauri::generate_handler![launch_orbit, launch_orbit_embedded, set_orbit_bounds, task_manager_snapshot])
         .run(tauri::generate_context!())
         .expect("failed to run 360 OS");
 }
