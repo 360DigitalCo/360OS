@@ -2,7 +2,7 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import { createAuthSession } from "./auth/session";
 import { mountTurnstile, type TurnstileWidget } from "./auth/turnstile";
-import { mountDesktop } from "./os/desktop";
+import { disposeDesktop, mountDesktop } from "./os/desktop";
 import type { OSUser } from "./os/types";
 
 const appElement = document.querySelector<HTMLDivElement>("#app");
@@ -35,6 +35,7 @@ const auth = createAuthSession({
     mountDesktop(app, user);
   },
   onSignedOut(): void {
+    disposeDesktop(app);
     renderAuthScreen();
   },
   onStatus(message, tone): void {

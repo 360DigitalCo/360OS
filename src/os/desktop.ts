@@ -14,6 +14,26 @@ let highestZIndex = 20;
 let clockTimer: number | undefined;
 let desktopListeners: AbortController | null = null;
 
+export function disposeDesktop(root: HTMLElement): void {
+  if (clockTimer !== undefined) {
+    window.clearInterval(clockTimer);
+    clockTimer = undefined;
+  }
+
+  desktopListeners?.abort();
+  desktopListeners = null;
+
+  appDisposers.forEach(dispose => dispose());
+  appDisposers.clear();
+  openWindows.clear();
+  activeAppId = null;
+  root.querySelectorAll(".os-window").forEach(windowElement => windowElement.remove());
+
+  void invoke("close_orbit").catch(error => {
+    showDesktopNotice(root, error instanceof Error ? error.message : String(error));
+  });
+}
+
 export function mountDesktop(root: HTMLElement, user: OSUser): void {
   if (clockTimer !== undefined) window.clearInterval(clockTimer);
   desktopListeners?.abort();
