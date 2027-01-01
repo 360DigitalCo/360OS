@@ -5,13 +5,6 @@ use std::{
     time::Duration,
 };
 
-use serde::Serialize;
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-
-struct TaskManagerState {
-    system: Mutex<System>,
-}
-
 struct OrbitEmbeddingState {
     child: Mutex<Option<OrbitChild>>,
 }
@@ -28,97 +21,6 @@ impl Drop for OrbitChild {
 }
 
 
-// Keep sysinfo's fallible initialization and metadata APIs handled on Windows.
-impl TaskManagerState {
-    fn new() -> Self {
-        Self {
-            system: Mutex::new(System::new_all().expect("Could not initialize system metrics")),
-        }
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TaskProcess {
-    pid: u32,
-    name: String,
-    executable: String,
-    status: String,
-    cpu_usage: f32,
-    memory_bytes: u64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TaskSnapshot {
-    os_name: String,
-    os_version: String,
-    cpu_count: usize,
-    cpu_usage: f32,
-    total_memory: u64,
-    used_memory: u64,
-    process_count: usize,
-    processes: Vec<TaskProcess>,
-}
-
-#[tauri::command]
-fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<TaskSnapshot, String> {
-    let mut system = state
-        .system
-        .lock()
-        .map_err(|_| "Task Manager could not access system metrics.".to_string())?;
-
-    system.refresh_cpu_usage();
-    system.refresh_memory();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing()
-            .with_cpu()
-            .with_memory()
-            .with_exe(UpdateKind::OnlyIfNotSet)
-            .without_tasks(),
-    );
-
-    let cpu_count = system.cpus().len().max(1);
-    let cpu_usage = system.global_cpu_usage();
-
-    let mut processes = system
-        .processes()
-        .iter()
-        .map(|(pid, process)| {
-            let executable = process
-                .exe()
-                .and_then(|path| path.file_name())
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| process.name().to_string_lossy().into_owned());
-
-            TaskProcess {
-                pid: pid.to_string().parse().unwrap_or(0),
-                name: process.name().to_string_lossy().into_owned(),
-                executable,
-                status: format!("{:?}", process.status()),
-                cpu_usage: process.cpu_usage() / cpu_count as f32,
-                memory_bytes: process.memory(),
-            }
-        })
-        .collect::<Vec<_>>();
-
-    processes.sort_by(|left, right| right.cpu_usage.total_cmp(&left.cpu_usage));
-    processes.truncate(150);
-
-    Ok(TaskSnapshot {
-        os_name: System::name().unwrap_or_else(|_| "Windows".into()),
-        os_version: System::long_os_version().unwrap_or_else(|_| "Unknown version".into()),
-        cpu_count,
-        cpu_usage,
-        total_memory: system.total_memory(),
-        used_memory: system.used_memory(),
-        process_count: system.processes().len(),
-        processes,
-    })
-}
-
 #[cfg(windows)]
 mod embedded_orbit_window {
     use std::ffi::c_void;
@@ -128,7 +30,10 @@ mod embedded_orbit_window {
     const SW_HIDE: i32 = 0;
     const SW_SHOW: i32 = 5;
     const GWL_STYLE: i32 = -16;
+    const GWL_EXSTYLE: i32 = -20;
     const WS_CHILD: isize = 0x4000_0000;
+    const WS_EX_APPWINDOW: isize = 0x0004_0000;
+    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
     const WS_POPUP: isize = 0x8000_0000u32 as isize;
     const WS_CAPTION: isize = 0x00C0_0000;
     const WS_THICKFRAME: isize = 0x0004_0000;
@@ -151,6 +56,7 @@ mod embedded_orbit_window {
         fn GetWindowLongPtrW(window: Hwnd, index: i32) -> isize;
         fn SetWindowLongPtrW(window: Hwnd, index: i32, value: isize) -> isize;
         fn SetParent(window: Hwnd, parent: Hwnd) -> Hwnd;
+        fn GetParent(window: Hwnd) -> Hwnd;
         fn SetWindowPos(
             window: Hwnd,
             insert_after: Hwnd,
@@ -239,6 +145,18 @@ mod embedded_orbit_window {
                 return Err("Windows could not attach Orbit to the 360 OS window.".into());
             }
 
+            let current_extended_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let new_extended_style = (current_extended_style & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW;
+            SetLastError(0);
+            let previous_extended_style = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_extended_style);
+            if previous_extended_style == 0 && GetLastError() != 0 {
+                return Err("Windows could not hide the embedded Orbit window from the host taskbar.".into());
+            }
+
+            if GetParent(hwnd) != parent {
+                return Err("Orbit could not be attached to the 360 OS window.".into());
+            }
+
             if SetWindowPos(
                 hwnd,
                 std::ptr::null_mut(),
@@ -288,53 +206,6 @@ mod embedded_orbit_window {
 
             ShowWindow(hwnd, if visible { SW_SHOW } else { SW_HIDE });
         }
-
-        Ok(())
-    }
-}
-
-#[tauri::command]
-fn launch_orbit(app: tauri::AppHandle, url: Option<String>) -> Result<(), String> {
-    #[cfg(not(windows))]
-    {
-        let _ = (app, url);
-        return Err("Orbit is currently bundled with Windows builds only.".into());
-    }
-
-    #[cfg(windows)]
-    {
-        use std::{path::Path, process::Command};
-        use std::os::windows::process::CommandExt;
-        use tauri::{path::BaseDirectory, Manager};
-
-        let executable = app
-            .path()
-            .resolve("orbit/orbit.exe", BaseDirectory::Resource)
-            .map_err(|error| format!("Could not locate Orbit: {error}"))?;
-
-        if !Path::new(&executable).is_file() {
-            return Err("Orbit is missing from this 360 OS installation.".into());
-        }
-
-        let mut command = Command::new(executable);
-
-        if let Some(address) = url {
-            let address = address.trim();
-            if address.len() > 4096 || address.contains('\0') {
-                return Err("The address is too long or contains an invalid character.".into());
-            }
-            if !address.is_empty() {
-                command.arg(address);
-            }
-        }
-
-        command
-            .creation_flags(0x08000000)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|error| format!("Could not start Orbit: {error}"))?;
 
         Ok(())
     }
@@ -475,7 +346,11 @@ fn launch_orbit_embedded(
             }
         };
 
-        embedded_orbit_window::attach_and_position(hwnd, parent, x, y, width, height)?;
+        if let Err(error) = embedded_orbit_window::attach_and_position(hwnd, parent, x, y, width, height) {
+            let _ = process.kill();
+            let _ = process.wait();
+            return Err(error);
+        }
         *slot = Some(OrbitChild { process, hwnd });
 
         Ok(())
@@ -540,9 +415,8 @@ fn set_orbit_bounds(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(TaskManagerState::new())
         .manage(OrbitEmbeddingState { child: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![launch_orbit, launch_orbit_embedded, set_orbit_bounds, close_orbit, task_manager_snapshot])
+        .invoke_handler(tauri::generate_handler![launch_orbit_embedded, set_orbit_bounds, close_orbit])
         .run(tauri::generate_context!())
         .expect("failed to run 360 OS");
 }

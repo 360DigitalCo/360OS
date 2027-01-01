@@ -238,7 +238,7 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser, initialUrl?: 
   if (appId === "task-manager") {
     const taskManagerHost = windowElement.querySelector<HTMLElement>(".task-manager-mount");
     if (taskManagerHost) {
-      void mountTaskManager(taskManagerHost).then(dispose => {
+      void mountTaskManager(taskManagerHost, user).then(dispose => {
         if (windowElement.isConnected) {
           appDisposers.set(appId, dispose);
         } else {

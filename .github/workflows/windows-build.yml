@@ -9,9 +9,16 @@ on:
       - "v*"
     paths:
       - ".github/workflows/windows-build.yml"
-      - "src-tauri/src/lib.rs"
-      - "src/main.ts"
+      - "apps/**"
+      - "assets/cli/**"
+      - "intro.mp4"
+      - "package.json"
+      - "scripts/**"
+      - "src-tauri/**"
+      - "src/apps/**"
       - "src/auth/**"
+      - "src/main.ts"
+      - "src/os/**"
       - "src/styles/**"
 
 permissions:

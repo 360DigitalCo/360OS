@@ -23,6 +23,8 @@ function getWispUrl(): string {
 let hasDistro = false;
 let hasGuestNetwork = false;
 let hasGuestAccount = false;
+let hasGuestCli = false;
+let hasGuestPackageTools = false;
 let guestUser = "root";
 let guestHome = "/root";
 
@@ -92,13 +94,31 @@ async function bootKernel(): Promise<KernelHandle> {
     });
   }
 
-  const accountCheck = await kernel.exec("id", ["-u", "user"], { user: "root" });
-  hasGuestAccount = accountCheck.exitCode === 0;
+  if (hasDistro) {
+    const accountCheck = await kernel.exec("id", ["-u", "user"], { user: "root" });
+    const cliCheck = await kernel.exec("sh", ["-c", "test -x /usr/bin/360"], { user: "root" });
+    const packageToolsCheck = await kernel.exec(
+      "sh",
+      ["-c", "command -v apt-get >/dev/null 2>&1 && command -v apt >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1 && command -v curl >/dev/null 2>&1"],
+      { user: "root" }
+    );
+
+    hasGuestAccount = accountCheck.exitCode === 0;
+    hasGuestCli = cliCheck.exitCode === 0;
+    hasGuestPackageTools = packageToolsCheck.exitCode === 0;
+  }
+
   guestUser = hasDistro && hasGuestAccount ? "user" : "root";
   guestHome = guestUser === "user" ? "/home/user" : "/root";
 
   if (hasDistro && !hasGuestAccount) {
-    console.warn("[360 OS] Debian has no user account named 'user'. Opening a root shell rather than failing kwtty.");
+    console.warn("[360 OS] Debian has no user account named 'user'. Opening a recovery root shell.");
+  }
+  if (hasDistro && !hasGuestCli) {
+    console.warn("[360 OS] The bundled Debian image does not contain the 360 CLI.");
+  }
+  if (hasDistro && !hasGuestPackageTools) {
+    console.warn("[360 OS] The bundled Debian image is missing one or more package-management tools.");
   }
 
   if (kernel.vsock) {
@@ -416,9 +436,25 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     terminal.writeln("Kernel ready. Opening a Linux shell…");
     terminal.writeln("360 account identity: " + user.username);
     if (hasDistro) {
-      terminal.writeln("Debian userland ready. Run \"360\" to open the preinstalled 360 CLI.");
-    if (!hasGuestAccount) terminal.writeln("[360 OS] The Debian user account is missing. Opening a recovery root shell; sudo is not required.");
-      terminal.writeln("Use \"sudo apt install <package>\" to install packages.");
+      if (hasGuestAccount && hasGuestCli && hasGuestPackageTools) {
+        terminal.writeln("Debian userland ready. Run \"360\" to open the preinstalled 360 CLI.");
+        terminal.writeln("Use \"sudo apt install <package>\" to install packages.");
+      } else {
+        const missing: string[] = [];
+        if (!hasGuestAccount) {
+          missing.push("the Debian user account");
+          terminal.writeln("[360 OS] The Debian user account is missing. Opening a recovery root shell; sudo is not required.");
+        }
+        if (!hasGuestCli) missing.push("the 360 CLI");
+        if (!hasGuestPackageTools) missing.push("apt, sudo, or curl");
+        terminal.writeln("[360 OS] This bundled Debian image is incomplete: " + missing.join(", ") + " are missing.");
+        terminal.writeln("[360 OS] Install an updated 360 OS build to refresh the Linux image.");
+        if (hasGuestPackageTools) {
+          terminal.writeln(hasGuestAccount
+            ? "Use \"sudo apt install <package>\" to install packages."
+            : "This is a root shell. Use \"apt install <package>\" without sudo.");
+        }
+      }
       terminal.writeln("The Linux filesystem is stored persistently in 360 OS app data.");
     } else {
       terminal.writeln("Base BusyBox image: root shell. The Debian guest image is unavailable in this build.");

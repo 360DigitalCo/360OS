@@ -1,69 +1,29 @@
-import { invoke } from "@tauri-apps/api/core";
+import { getGuestTaskSnapshot, type GuestTaskSnapshot } from "./guest-system";
+import type { OSUser } from "../os/types";
 
-interface TaskProcess {
-  pid: number;
-  name: string;
-  executable: string;
-  status: string;
-  cpuUsage: number;
-  memoryBytes: number;
-}
-
-interface TaskSnapshot {
-  osName: string;
-  osVersion: string;
-  cpuCount: number;
-  cpuUsage: number;
-  totalMemory: number;
-  usedMemory: number;
-  processCount: number;
-  processes: TaskProcess[];
-}
-
-export async function mountTaskManager(container: HTMLElement): Promise<() => void> {
+export async function mountTaskManager(container: HTMLElement, user: OSUser): Promise<() => void> {
   let disposed = false;
   let timer: number | undefined;
-  let latest: TaskSnapshot | null = null;
+  let latest: GuestTaskSnapshot | null = null;
+  let previousCpu: { total: number; idle: number } | null = null;
 
-  container.innerHTML = `
-    <section class="task-manager">
-      <header class="task-manager-toolbar">
-        <div>
-          <h2>Task Manager</h2>
-          <p id="task-manager-system">Reading system information…</p>
-        </div>
-        <div class="task-manager-toolbar-actions">
-          <span id="task-manager-refresh-state">Updating</span>
-          <button type="button" id="task-manager-refresh">Refresh</button>
-        </div>
-      </header>
-      <div class="task-manager-overview">
-        <article class="task-manager-metric">
-          <div class="task-manager-metric-heading"><span>CPU</span><strong id="task-manager-cpu">--%</strong></div>
-          <div class="task-manager-track"><div id="task-manager-cpu-bar" class="task-manager-track-fill"></div></div>
-          <p id="task-manager-cpu-caption">Processor usage</p>
-        </article>
-        <article class="task-manager-metric">
-          <div class="task-manager-metric-heading"><span>Memory</span><strong id="task-manager-memory">--</strong></div>
-          <div class="task-manager-track"><div id="task-manager-memory-bar" class="task-manager-track-fill memory"></div></div>
-          <p id="task-manager-memory-caption">Physical memory used</p>
-        </article>
-        <article class="task-manager-metric task-manager-process-metric">
-          <div class="task-manager-metric-heading"><span>Processes</span><strong id="task-manager-process-count">--</strong></div>
-          <p id="task-manager-process-caption">Running applications and services</p>
-        </article>
-      </div>
-      <div class="task-manager-process-heading">
-        <div><h3>Processes</h3><p>Sorted by processor usage.</p></div>
-        <input id="task-manager-search" type="search" placeholder="Search processes" aria-label="Search processes">
-      </div>
-      <div class="task-manager-table-head">
-        <span>Name</span><span>PID</span><span>Status</span><span>CPU</span><span>Memory</span>
-      </div>
-      <div id="task-manager-processes" class="task-manager-processes" role="list"></div>
-      <footer class="task-manager-footer"><span id="task-manager-status">Waiting for system metrics.</span><span>Host processes</span></footer>
-    </section>
-  `;
+  container.innerHTML = [
+    '<section class="task-manager">',
+    '<header class="task-manager-toolbar">',
+    '<div><h2>Task Manager</h2><p id="task-manager-system">Reading the 360 OS Linux environment…</p></div>',
+    '<div class="task-manager-toolbar-actions"><span id="task-manager-refresh-state">Updating</span><button type="button" id="task-manager-refresh">Refresh</button></div>',
+    '</header>',
+    '<div class="task-manager-overview">',
+    '<article class="task-manager-metric"><div class="task-manager-metric-heading"><span>CPU</span><strong id="task-manager-cpu">--%</strong></div><div class="task-manager-track"><div id="task-manager-cpu-bar" class="task-manager-track-fill"></div></div><p id="task-manager-cpu-caption">Guest processor usage</p></article>',
+    '<article class="task-manager-metric"><div class="task-manager-metric-heading"><span>Memory</span><strong id="task-manager-memory">--</strong></div><div class="task-manager-track"><div id="task-manager-memory-bar" class="task-manager-track-fill memory"></div></div><p id="task-manager-memory-caption">Guest memory used</p></article>',
+    '<article class="task-manager-metric task-manager-process-metric"><div class="task-manager-metric-heading"><span>Processes</span><strong id="task-manager-process-count">--</strong></div><p id="task-manager-process-caption">Processes running inside 360 OS</p></article>',
+    '</div>',
+    '<div class="task-manager-process-heading"><div><h3>Processes</h3><p>Sorted by processor usage.</p></div><input id="task-manager-search" type="search" placeholder="Search processes" aria-label="Search processes"></div>',
+    '<div class="task-manager-table-head"><span>Name</span><span>PID</span><span>Status</span><span>CPU</span><span>Memory</span></div>',
+    '<div id="task-manager-processes" class="task-manager-processes" role="list"></div>',
+    '<footer class="task-manager-footer"><span id="task-manager-status">Waiting for guest metrics.</span><span>360 OS Linux guest</span></footer>',
+    '</section>'
+  ].join("");
 
   const systemLabel = container.querySelector<HTMLElement>("#task-manager-system");
   const refreshState = container.querySelector<HTMLElement>("#task-manager-refresh-state");
@@ -91,18 +51,16 @@ export async function mountTaskManager(container: HTMLElement): Promise<() => vo
 
     processList.innerHTML = rows.map(process => {
       const cpu = Math.max(0, process.cpuUsage);
-      return `
-        <div class="task-manager-process-row" role="listitem">
-          <div class="task-manager-process-name">
-            <span class="task-manager-process-icon">${escapeHtml(process.name.slice(0, 1).toUpperCase() || "?")}</span>
-            <span><strong>${escapeHtml(process.name || process.executable || "Unknown process")}</strong><small>${escapeHtml(process.executable)}</small></span>
-          </div>
-          <span class="task-manager-process-pid">${process.pid}</span>
-          <span class="task-manager-process-status">${escapeHtml(process.status)}</span>
-          <span class="task-manager-process-cpu">${cpu.toFixed(1)}%</span>
-          <span class="task-manager-process-memory">${formatBytes(process.memoryBytes)}</span>
-        </div>
-      `;
+      return '<div class="task-manager-process-row" role="listitem">' +
+        '<div class="task-manager-process-name">' +
+        '<span class="task-manager-process-icon">' + escapeHtml(process.name.slice(0, 1).toUpperCase() || "?") + '</span>' +
+        '<span><strong>' + escapeHtml(process.name || process.executable || "Unknown process") + '</strong><small>' + escapeHtml(process.executable) + '</small></span>' +
+        '</div>' +
+        '<span class="task-manager-process-pid">' + process.pid + '</span>' +
+        '<span class="task-manager-process-status">' + escapeHtml(process.status) + '</span>' +
+        '<span class="task-manager-process-cpu">' + cpu.toFixed(1) + '%</span>' +
+        '<span class="task-manager-process-memory">' + formatBytes(process.memoryBytes) + '</span>' +
+        '</div>';
     }).join("");
 
     if (!rows.length) {
@@ -113,24 +71,36 @@ export async function mountTaskManager(container: HTMLElement): Promise<() => vo
   const refresh = async (): Promise<void> => {
     if (disposed) return;
     if (refreshState) refreshState.textContent = "Updating";
+
     try {
-      latest = await invoke<TaskSnapshot>("task_manager_snapshot");
+      latest = await getGuestTaskSnapshot(user);
       if (disposed) return;
 
-      const cpu = Math.max(0, Math.min(100, latest.cpuUsage));
+      let cpu = 0;
+      if (previousCpu) {
+        const totalDelta = latest.cpuTotalTicks - previousCpu.total;
+        const idleDelta = latest.cpuIdleTicks - previousCpu.idle;
+        if (totalDelta > 0) {
+          cpu = Math.max(0, Math.min(100, (totalDelta - idleDelta) / totalDelta * 100));
+        }
+      }
+      previousCpu = { total: latest.cpuTotalTicks, idle: latest.cpuIdleTicks };
+
       const memoryPercent = latest.totalMemory > 0
         ? Math.max(0, Math.min(100, latest.usedMemory / latest.totalMemory * 100))
         : 0;
 
-      if (systemLabel) systemLabel.textContent = latest.osName + " · " + latest.osVersion + " · " + latest.cpuCount + " logical processors";
+      if (systemLabel) {
+        systemLabel.textContent = latest.osName + " · " + latest.osVersion + " · " + latest.cpuCount + " virtual CPUs";
+      }
       if (cpuLabel) cpuLabel.textContent = cpu.toFixed(0) + "%";
       if (cpuBar) cpuBar.style.width = cpu + "%";
-      if (cpuCaption) cpuCaption.textContent = latest.cpuCount + " logical processors";
+      if (cpuCaption) cpuCaption.textContent = latest.cpuCount + " virtual CPUs";
       if (memoryLabel) memoryLabel.textContent = memoryPercent.toFixed(0) + "%";
       if (memoryBar) memoryBar.style.width = memoryPercent + "%";
       if (memoryCaption) memoryCaption.textContent = formatBytes(latest.usedMemory) + " of " + formatBytes(latest.totalMemory);
       if (processCount) processCount.textContent = String(latest.processCount);
-      if (processCaption) processCaption.textContent = "Processes reported by the host operating system";
+      if (processCaption) processCaption.textContent = "Processes running inside the 360 OS Linux guest";
       if (status) status.textContent = "Last updated " + new Date().toLocaleTimeString();
       if (refreshState) refreshState.textContent = "Live";
       renderProcesses();
