@@ -22,6 +22,9 @@ function getWispUrl(): string {
 }
 let hasDistro = false;
 let hasGuestNetwork = false;
+let hasGuestAccount = false;
+let guestUser = "root";
+let guestHome = "/root";
 
 async function resolveDistroUrl(): Promise<string> {
   if (configuredDistroUrl) return configuredDistroUrl;
@@ -87,6 +90,15 @@ async function bootKernel(): Promise<KernelHandle> {
       disks: [{ kind: "data", template: "bundled" }],
       log: message => console.warn("[360 OS kernel]", message)
     });
+  }
+
+  const accountCheck = await kernel.exec("id", ["-u", "user"], { user: "root" });
+  hasGuestAccount = accountCheck.exitCode === 0;
+  guestUser = hasDistro && hasGuestAccount ? "user" : "root";
+  guestHome = guestUser === "user" ? "/home/user" : "/root";
+
+  if (hasDistro && !hasGuestAccount) {
+    console.warn("[360 OS] Debian has no user account named 'user'. Opening a root shell rather than failing kwtty.");
   }
 
   if (kernel.vsock) {
@@ -185,7 +197,7 @@ async function configureShell(kernel: KernelHandle, user: OSUser): Promise<void>
   const accountConfig = shellQuote(accountShellConfig(user));
   const shellConfig = shellQuote(defaultShellConfig());
   const startup = shellQuote(shellStartupConfig());
-  const script = hasDistro
+  const script = hasDistro && hasGuestAccount
     ? [
       "set -eu",
       "id -u user >/dev/null",
@@ -231,7 +243,7 @@ async function configureShell(kernel: KernelHandle, user: OSUser): Promise<void>
     ].join("\n")
     : [
       "set -eu",
-      "mkdir -p /root",
+      "mkdir -p /root /home/user/Desktop /home/user/Documents /home/user/Downloads /home/user/Pictures /home/user/Music /home/user/Videos",
       "printf '%s' " + accountConfig + " > /root/.360os-account",
       "if [ ! -e /root/.360osrc ]; then printf '%s' " + shellConfig + " > /root/.360osrc; fi",
       "printf '%s' " + startup + " > /root/.360os-profile",
@@ -268,8 +280,8 @@ export async function runGuestCommand(
 ): Promise<string> {
   const kernel = await prepareGuest(user);
   const result = await kernel.exec(file, args, {
-    user: options.user ?? "user",
-    cwd: options.cwd ?? "/home/user",
+    user: options.user ?? guestUser,
+    cwd: options.cwd ?? guestHome,
     input: options.input
   });
 
@@ -415,10 +427,10 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
       cols: terminal.cols || 80,
       rows: terminal.rows || 24,
       term: "xterm-256color",
-      user: hasDistro ? "user" : "root",
-      cwd: hasDistro ? "/home/user" : "/root",
+      user: guestUser,
+      cwd: guestHome,
       env: {
-        ENV: hasDistro ? "/usr/lib/kw/shrc" : "/root/.360os-profile"
+        ENV: hasDistro && hasGuestAccount ? "/usr/lib/kw/shrc" : "/root/.360os-profile"
       }
     });
 

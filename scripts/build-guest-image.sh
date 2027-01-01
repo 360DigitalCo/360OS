@@ -65,7 +65,11 @@ if source.count(packages) != 1:
     raise SystemExit("Could not find the pinned Debian package list; review upstream changes.")
 source = source.replace(packages, with_python, 1)
 
-image_marker = 'distro_images debian "$stage" "$DEBIAN_TARBALL" "debian-$DEBIAN_VERSION" "${mktree_opts[@]}" "${user_owner[@]}"\n'
+image_marker = 'if [[ -f "$ROOT_DIR/assets/cli/whoami.txt" ]]; then
+  install -D -m 0644 "$ROOT_DIR/assets/cli/whoami.txt" "$stage/usr/share/360-cli/ui/whoami.txt"
+fi
+
+distro_images debian "$stage" "$DEBIAN_TARBALL" "debian-$DEBIAN_VERSION" "${mktree_opts[@]}" "${user_owner[@]}"\n'
 image_addition = """# Install the 360 CLI after Debian's package scripts and default user are ready.
 if [ -n "${KW_360_CLI_DIR:-}" ]; then
   install -d "$stage/usr/share/360-cli/ui" "$stage/usr/bin"

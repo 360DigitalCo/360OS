@@ -161,7 +161,7 @@ function renderAuthScreen(): void {
           </div>
           <div class="turnstile-field">
             <div class="turnstile-label">Security verification</div>
-            <div id="turnstile-widget" class="turnstile-widget" aria-label="Cloudflare security verification"></div>
+            <div id="turnstile-widget" class="turnstile-widget cf-turnstile" data-sitekey="0x4AAAAAAFkrpeNNuDpfEolT" data-theme="auto" aria-label="Cloudflare security verification"></div>
           </div>
           <button id="auth-submit" class="primary-button" type="submit"></button>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite"></p>
