@@ -2,16 +2,23 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { resolveResource } from "@tauri-apps/api/path";
-import { checkSupport, createKernel, serveWasiPrograms } from "unkernel/web";
-import type { KernelInstance, Pty } from "unkernel/web";
+import { checkSupport, createKernel, opfsAvailable, serveWasiPrograms } from "unkernel/web";
+import type { KernelHandle, Pty } from "unkernel/web";
 import type { OSUser } from "../os/types";
 import "@xterm/xterm/css/xterm.css";
 
-let kernelPromise: Promise<KernelInstance> | null = null;
+let kernelPromise: Promise<KernelHandle> | null = null;
+let shellConfigPromise: Promise<void> | null = null;
+let shellConfigUsername = "";
 let wasiServer: ReturnType<typeof serveWasiPrograms> | null = null;
 
 const configuredDistroUrl = import.meta.env.VITE_UNKERNEL_DISTRO_URL?.trim() || "";
-const wispUrl = import.meta.env.VITE_UNKERNEL_WISP_URL?.trim() || "";
+const configuredWispUrl = import.meta.env.VITE_UNKERNEL_WISP_URL?.trim() || "";
+
+function getWispUrl(): string {
+  const saved = localStorage.getItem("360os:guest-wisp-url")?.trim() || "";
+  return saved || configuredWispUrl;
+}
 let hasDistro = false;
 let hasGuestNetwork = false;
 
@@ -26,7 +33,7 @@ async function resolveDistroUrl(): Promise<string> {
   }
 }
 
-function getKernel(): Promise<KernelInstance> {
+function getKernel(): Promise<KernelHandle> {
   if (!kernelPromise) {
     kernelPromise = bootKernel().catch(error => {
       kernelPromise = null;
@@ -37,7 +44,7 @@ function getKernel(): Promise<KernelInstance> {
   return kernelPromise;
 }
 
-async function bootKernel(): Promise<KernelInstance> {
+async function bootKernel(): Promise<KernelHandle> {
   const support = await checkSupport();
 
   if (!support.ok) {
@@ -45,19 +52,37 @@ async function bootKernel(): Promise<KernelInstance> {
   }
 
   const distroUrl = await resolveDistroUrl();
+  const wispUrl = getWispUrl();
   hasDistro = Boolean(distroUrl);
   hasGuestNetwork = Boolean(wispUrl);
 
-  const kernel = await createKernel({
-    worker: true,
-    memoryMiB: 512,
-    distro: distroUrl || undefined,
-    net: wispUrl
-      ? { kind: "net", backend: { kind: "wisp", servers: [wispUrl] } }
-      : undefined,
-    disks: [{ kind: "data", template: "bundled", backend: "opfs" }],
-    log: message => console.warn("[360 OS kernel]", message)
-  });
+  const network = wispUrl
+    ? { kind: "net" as const, backend: { kind: "wisp" as const, servers: [wispUrl] } }
+    : undefined;
+
+  let kernel: KernelHandle;
+  try {
+    const backend = await opfsAvailable() ? "opfs" : "idb";
+    kernel = await createKernel({
+      worker: true,
+      memoryMiB: 512,
+      distro: distroUrl || undefined,
+      net: network,
+      disks: [{ kind: "data", template: "bundled", backend }],
+      log: message => console.warn("[360 OS kernel]", message)
+    });
+    console.info("[360 OS] Linux filesystem storage:", backend === "opfs" ? "OPFS files" : "IndexedDB");
+  } catch (workerError) {
+    console.warn("[360 OS] Worker-backed guest startup failed; retrying with inline IndexedDB storage.", workerError);
+    kernel = await createKernel({
+      worker: false,
+      memoryMiB: 512,
+      distro: distroUrl || undefined,
+      net: network,
+      disks: [{ kind: "data", template: "bundled" }],
+      log: message => console.warn("[360 OS kernel]", message)
+    });
+  }
 
   if (kernel.vsock) {
     try {
@@ -186,6 +211,40 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
   }
 }
 
+export async function prepareGuest(user: OSUser): Promise<KernelHandle> {
+  const kernel = await getKernel();
+
+  if (hasDistro && (shellConfigUsername !== user.username || !shellConfigPromise)) {
+    shellConfigUsername = user.username;
+    shellConfigPromise = configureShell(kernel, user).catch(error => {
+      shellConfigPromise = null;
+      throw error;
+    });
+  }
+
+  await shellConfigPromise;
+  return kernel;
+}
+
+export async function runGuestCommand(
+  file: string,
+  args: readonly string[] = [],
+  user: OSUser,
+  options: { cwd?: string; user?: string } = {}
+): Promise<string> {
+  const kernel = await prepareGuest(user);
+  const result = await kernel.exec(file, args, {
+    user: options.user ?? "user",
+    cwd: options.cwd ?? "/home/user"
+  });
+
+  if (result.exitCode !== 0) {
+    throw new Error(result.stderr.trim() || file + " exited with status " + result.exitCode);
+  }
+
+  return result.stdout;
+}
+
 export async function mountTerminal(container: HTMLElement, user: OSUser): Promise<() => void> {
   container.innerHTML = '<div class="terminal-screen" role="application" aria-label="Linux terminal"></div>';
 
@@ -295,7 +354,7 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     if (disposed) return cleanup;
 
     try {
-      await configureShell(kernel, user);
+      await prepareGuest(user);
     } catch (error) {
       terminal.writeln("[360 OS] Shell customization could not be applied: " + errorMessage(error));
     }
@@ -306,13 +365,14 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     terminal.writeln("360 account identity: " + user.username);
     if (hasDistro) {
       terminal.writeln("Debian userland ready. Run \"360\" to open the preinstalled 360 CLI.");
-      terminal.writeln("The guest user has passwordless sudo inside this Linux environment.");
+      terminal.writeln("Use \"sudo apt install <package>\" to install packages.");
+      terminal.writeln("The Linux filesystem is stored persistently in 360 OS app data.");
     } else {
-      terminal.writeln("Base BusyBox image: root shell. The preinstalled CLI image is unavailable in this build.");
+      terminal.writeln("Base BusyBox image: root shell. The Debian guest image is unavailable in this build.");
       terminal.writeln("Set VITE_UNKERNEL_DISTRO_URL to use a hosted Debian image.");
     }
     if (!hasGuestNetwork) {
-      terminal.writeln("Guest network is disabled. Set VITE_UNKERNEL_WISP_URL to a Wisp proxy for network commands.");
+      terminal.writeln("Guest network is disabled. Add a Wisp WebSocket URL in Settings to enable apt and network commands.");
     }
     fitTerminal();
 
