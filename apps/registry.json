@@ -13,7 +13,7 @@
   {
     "id": "terminal",
     "name": "Terminal",
-    "description": "A Linux shell running in WebAssembly.",
+    "description": "A real Linux shell running on a WebAssembly kernel.",
     "category": "System",
     "icon": "terminal",
     "version": "0.1.0",

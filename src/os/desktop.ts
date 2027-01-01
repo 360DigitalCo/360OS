@@ -1,9 +1,11 @@
 import registryData from "../../apps/registry.json";
 import { icon } from "./icons";
+import { mountTerminal } from "../apps/terminal";
 import type { AppDefinition, OSUser } from "./types";
 
 const registry = registryData as AppDefinition[];
 const openWindows = new Map<string, HTMLElement>();
+const appDisposers = new Map<string, () => void>();
 let activeAppId: string | null = null;
 let highestZIndex = 20;
 let clockTimer: number | undefined;
@@ -138,6 +140,20 @@ function launchApp(root: HTMLElement, appId: string): void {
 
   layer.append(windowElement);
   openWindows.set(appId, windowElement);
+
+  if (appId === "terminal") {
+    const terminalHost = windowElement.querySelector<HTMLElement>(".terminal-mount");
+    if (terminalHost) {
+      void mountTerminal(terminalHost).then(dispose => {
+        if (windowElement.isConnected) {
+          appDisposers.set(appId, dispose);
+        } else {
+          dispose();
+        }
+      });
+    }
+  }
+
   createTaskbarButton(taskbar, definition);
   focusWindow(windowElement, appId);
   wireWindow(root, windowElement, appId);
@@ -148,7 +164,7 @@ function renderAppContent(app: AppDefinition): string {
     case "files":
       return `<div class="app-page"><div class="app-page-heading"><h2>Files</h2><p>Your computer's files, in one place.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("files")}</span><h3>File access is being connected</h3><p>The native file service will provide access to folders you choose.</p></div></div>`;
     case "terminal":
-      return `<div class="app-page app-terminal"><div class="terminal-toolbar"><span class="terminal-dot"></span><span>Linux shell</span><span class="terminal-location">360 OS</span></div><div class="terminal-placeholder"><h2>Linux terminal</h2><p>The Linux kernel runtime is the next system service being connected.</p><code>Real Linux environment · WebAssembly</code></div></div>`;
+      return `<div class="app-page app-terminal"><div class="terminal-toolbar"><span class="terminal-dot"></span><span>Linux terminal</span><span class="terminal-state" id="terminal-state">Starting</span></div><div class="terminal-mount"></div></div>`;
     case "browser":
       return `<div class="app-page"><div class="app-page-heading"><h2>360 Browser</h2><p>Browse the web from your desktop.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("browser")}</span><h3>Browser integration is next</h3><p>A dedicated browsing app will live here.</p></div></div>`;
     case "settings":
@@ -274,6 +290,8 @@ function focusWindow(windowElement: HTMLElement, appId: string): void {
 function closeWindow(root: HTMLElement, appId: string): void {
   const windowElement = openWindows.get(appId);
   if (!windowElement) return;
+  appDisposers.get(appId)?.();
+  appDisposers.delete(appId);
   windowElement.remove();
   openWindows.delete(appId);
   root.querySelector<HTMLElement>(`.taskbar-app[data-app-id="${appId}"]`)?.remove();

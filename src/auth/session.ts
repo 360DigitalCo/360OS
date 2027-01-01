@@ -40,11 +40,13 @@ export function createAuthSession(callbacks: AuthCallbacks) {
     callbacks.onStatus("Loading your 360 profile…", "neutral");
 
     try {
-      const { data: profile, error } = await supabase
+      const { data: profileData, error } = await supabase
         .from("profiles")
         .select("username, display_name, avatar_url, banned, account_deleted")
         .eq("id", user.id)
-        .maybeSingle<ProfileRecord>();
+        .maybeSingle();
+
+      const profile = profileData as ProfileRecord | null;
 
       if (error) {
         callbacks.onStatus(`Signed in, but your 360 profile could not be loaded: ${error.message}`, "error");
