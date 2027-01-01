@@ -174,7 +174,7 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser, initialUrl?: 
     existing.classList.remove("minimized");
     if (appId === "browser" && initialUrl) {
       const browserHost = existing.querySelector<HTMLElement>(".browser-mount");
-      if (browserHost) void openGuestBrowserUrl(browserHost, user, initialUrl).catch(error => showGuestBrowserError(browserHost, error));
+      if (browserHost) void openGuestBrowserUrl(browserHost, initialUrl).catch(error => showGuestBrowserError(browserHost, error));
     }
     focusWindow(existing, appId);
     return;
@@ -527,7 +527,6 @@ function closeStartMenu(root: HTMLElement): void {
   if (menu) menu.hidden = true;
   button?.setAttribute("aria-expanded", "false");
 
-  const browserWindow = openWindows.get("browser");
 }
 
 function escapeHtml(value: string): string {

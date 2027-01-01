@@ -55,6 +55,15 @@ command -v xz >/dev/null || { echo "xz-utils is required to verify Debian's pinn
 command -v node >/dev/null || { echo "Node.js 24.20 or newer is required to smoke-test the guest." >&2; exit 1; }
 
 mkdir -p "$BASE_OUT" "$DISTRO_OUT" "$BUILD_DIR"
+
+echo "Available space before image build:"
+df -h "$WORK_DIR"
+available_kib="$(df -Pk "$WORK_DIR" | awk 'NR == 2 { print $4 }')"
+if [[ "$available_kib" -lt 4194304 ]]; then
+  echo "At least 4 GiB of free disk space is required to create the Debian image." >&2
+  exit 1
+fi
+
 cp "$KERNEL_WASM" "$BASE_OUT/unkernel.wasm"
 
 echo "Preparing the pinned unkernel Debian image builder..."
@@ -146,6 +155,11 @@ if [[ ! -s "$IMAGE" ]]; then
   echo "The Debian EROFS image was not produced." >&2
   exit 1
 fi
+
+echo "Debian image created:"
+du -h "$IMAGE"
+echo "Disk space before guest smoke test:"
+df -h "$WORK_DIR"
 
 echo "Smoke-testing Debian, apt, sudo, 360 CLI, Orbit and Wayland..."
 node "$UNKERNEL_DIR/guest/tools/vm-run.ts" \

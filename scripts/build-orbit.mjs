@@ -112,6 +112,14 @@ console.log(`Prepared ${filterRules.toLocaleString()} bundled Orbit filter rules
 function preparePdfViewer() {
   const temporaryDir = path.join(sourceDir, ".pdfjs-tmp");
   const viewerDir = path.join(sourceDir, "src", "games", "_pdfjs");
+  const viewerScript = path.join(viewerDir, "pdf.min.js");
+  const workerScript = path.join(viewerDir, "pdf.worker.min.js");
+  const licenseFile = path.join(viewerDir, "LICENSE.txt");
+
+  if (existsSync(viewerScript) && existsSync(workerScript) && existsSync(licenseFile)) {
+    console.log("Reusing Orbit's cached PDF.js viewer.");
+    return;
+  }
 
   try {
     rmSync(temporaryDir, { recursive: true, force: true });

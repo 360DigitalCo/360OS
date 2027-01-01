@@ -31,7 +31,7 @@ export async function mountGuestBrowser(container: HTMLElement, user: OSUser, in
   };
 }
 
-export async function openGuestBrowserUrl(container: HTMLElement, user: OSUser, address: string): Promise<void> {
+export async function openGuestBrowserUrl(container: HTMLElement, address: string): Promise<void> {
   const pending = sessions.get(container);
   if (!pending) throw new Error("The guest browser is not ready. Close and reopen its window.");
   const session = await pending;
@@ -62,7 +62,12 @@ async function bootGuestBrowser(container: HTMLElement, user: OSUser, initialUrl
     container,
     link: createStreamLink(vsock.listen(1023)),
     buffers: {
-      open: handle => shm.openId(handle.id),
+      open: handle => {
+        if (handle.kind !== "kwshm") {
+          throw new Error("The Wayland relay sent a buffer that is not backed by guest shared memory.");
+        }
+        return shm.openId(handle.id);
+      },
       view(file, offset, length) {
         if (!file.inPlace) return null;
         try { return file.views(offset, length); } catch { return null; }
