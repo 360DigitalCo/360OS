@@ -498,7 +498,7 @@ function updateOrbitBounds(windowElement: HTMLElement, visible: boolean): void {
   }
 
   void invoke("set_orbit_bounds", { ...bounds, visible }).catch(error => {
-    showDesktopNotice(windowElement.closest(".desktop") ?? document.body, error instanceof Error ? error.message : String(error));
+    showDesktopNotice(windowElement.closest<HTMLElement>(".desktop") ?? document.body, error instanceof Error ? error.message : String(error));
   });
 }
 

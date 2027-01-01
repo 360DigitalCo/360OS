@@ -193,15 +193,17 @@ mod embedded_orbit_window {
                 return Err("The embedded Orbit window is no longer available.".into());
             }
 
-            if SetWindowPos(
-                hwnd,
-                std::ptr::null_mut(),
-                x,
-                y,
-                width.min(i32::MAX as u32) as i32,
-                height.min(i32::MAX as u32) as i32,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            ) == 0 {
+            if width > 0 && height > 0
+                && SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    x,
+                    y,
+                    width.min(i32::MAX as u32) as i32,
+                    height.min(i32::MAX as u32) as i32,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                ) == 0
+            {
                 return Err("Windows could not position the embedded Orbit window.".into());
             }
 
@@ -423,10 +425,6 @@ fn set_orbit_bounds(
 
     #[cfg(windows)]
     {
-        if width == 0 || height == 0 {
-            return Ok(());
-        }
-
         let mut slot = state
             .child
             .lock()
@@ -443,6 +441,10 @@ fn set_orbit_bounds(
             .is_some()
         {
             *slot = None;
+            return Ok(());
+        }
+
+        if visible && (width == 0 || height == 0) {
             return Ok(());
         }
 

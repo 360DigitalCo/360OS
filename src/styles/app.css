@@ -1101,3 +1101,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .task-manager-table-head span:nth-child(4),
   .task-manager-process-cpu { display: none; }
 }
+
+
+/* Orbit is a native child window. Its host reserves the browser window's full content box. */
+.os-window[data-app-id="browser"] .window-content {
+  overflow: hidden;
+  padding: 0;
+}
+.browser-mount {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--desktop-surface);
+}
+.browser-embed-error {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  padding: 28px;
+  color: var(--desktop-text);
+  text-align: center;
+}
+.browser-embed-error h2 { margin: 0 0 9px; font-size: 18px; font-weight: 500; }
+.browser-embed-error p { max-width: 440px; margin: 0; color: var(--desktop-muted); font-size: 12px; line-height: 1.6; }
