@@ -28,6 +28,7 @@ impl Drop for OrbitChild {
 }
 
 
+// Keep sysinfo's fallible initialization and metadata APIs handled on Windows.
 impl TaskManagerState {
     fn new() -> Self {
         Self {
