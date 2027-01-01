@@ -22,6 +22,10 @@ The first runtime boots unkernel's lightweight base Linux shell. It is a real Li
 
 The runtime also starts unkernel's WASI Preview 1 server. WASI `.wasm` programs that are placed in the guest filesystem and marked executable can be run from the Linux shell. This WASI host is a prototype and supports Preview 1 command modules, not WebAssembly Component Model packages.
 
+For a regular non-root shell with administrative commands, set `VITE_UNKERNEL_DISTRO_URL` to a hosted Alpine `.erofs` image. The image host must allow the app's origin through CORS and support HTTP range requests. In this mode the terminal opens as the image's `user` account and Alpine's `sudo` compatibility command delegates to its doas-based sudo shim. This is passwordless administrative access inside the guest image, not Windows administrator access. Without the image URL, the terminal stays in the minimal BusyBox environment as root; that image has no separate `sudo` command.
+
+The terminal writes the signed-in 360 username and display name to the guest user's `~/.360osrc`. The shell's `whoami` function reads that file whenever it runs, so `whoami` reports the 360 account username. Linux account inspection remains truthful: `id -un` reports the guest account (`user` with the Alpine image), and `sudo id -un` reports `root`. The shell file is local to the guest filesystem and is not uploaded to Supabase.
+
 Reference projects have separate roles:
 
 - [unkernel](https://github.com/pithings/unkernel): primary real Linux kernel and WASM runtime.
