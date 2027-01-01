@@ -91,6 +91,7 @@ jobs:
       - name: Install 360 OS dependencies
         run: npm install --no-audit --no-fund
 
+      # A commit-pinned cache avoids rebuilding Orbit and redownloading filter data on repeat builds.
       - name: Restore Orbit and filter-list build cache
         uses: actions/cache@v4
         with:
