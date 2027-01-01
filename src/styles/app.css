@@ -938,3 +938,166 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .files-item-size { display: none; }
   .files-item-actions { grid-column: 2; }
 }
+
+
+/* Task Manager */
+.task-manager-mount { height: 100%; min-height: 0; }
+.task-manager {
+  height: 100%;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--desktop-surface);
+  color: var(--desktop-text);
+}
+.task-manager-toolbar,
+.task-manager-process-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 19px;
+}
+.task-manager-toolbar { border-bottom: 1px solid var(--desktop-outline); }
+.task-manager-toolbar h2,
+.task-manager-process-heading h3 { margin: 0; font-size: 17px; font-weight: 500; }
+.task-manager-toolbar p,
+.task-manager-process-heading p {
+  margin: 4px 0 0;
+  color: var(--desktop-muted);
+  font-size: 11px;
+}
+.task-manager-toolbar-actions { display: flex; align-items: center; gap: 12px; }
+#task-manager-refresh-state { color: var(--desktop-muted); font-size: 10px; }
+.task-manager-toolbar-actions button {
+  min-height: 31px;
+  padding: 0 12px;
+  border: 1px solid var(--desktop-outline);
+  border-radius: 7px;
+  background: var(--desktop-surface-low);
+  color: var(--desktop-text);
+  font-size: 11px;
+}
+.task-manager-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 18px 10px;
+}
+.task-manager-metric {
+  min-width: 0;
+  min-height: 98px;
+  padding: 13px 14px;
+  border: 1px solid var(--desktop-outline);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--desktop-surface-low) 72%, transparent);
+}
+.task-manager-metric-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.task-manager-metric-heading span { color: var(--desktop-muted); font-size: 11px; }
+.task-manager-metric-heading strong { font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.task-manager-track {
+  height: 5px;
+  margin-top: 13px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--desktop-text) 10%, transparent);
+}
+.task-manager-track-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--desktop-accent);
+  transition: width 350ms ease;
+}
+.task-manager-track-fill.memory { background: var(--desktop-accent-secondary); }
+.task-manager-metric p { margin: 7px 0 0; color: var(--desktop-muted); font-size: 10px; }
+.task-manager-process-heading { padding: 11px 18px; }
+.task-manager-process-heading input {
+  width: min(230px, 40%);
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--desktop-outline);
+  border-radius: 7px;
+  background: var(--desktop-surface-low);
+  color: var(--desktop-text);
+  font-size: 11px;
+}
+.task-manager-table-head,
+.task-manager-process-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) 72px minmax(88px, 110px) 70px 92px;
+  align-items: center;
+  gap: 9px;
+}
+.task-manager-table-head {
+  min-height: 34px;
+  padding: 0 18px;
+  border-top: 1px solid var(--desktop-outline);
+  border-bottom: 1px solid var(--desktop-outline);
+  color: var(--desktop-muted);
+  font-size: 10px;
+}
+.task-manager-processes { min-height: 0; flex: 1; overflow: auto; }
+.task-manager-process-row {
+  min-height: 42px;
+  padding: 3px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--desktop-outline) 70%, transparent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.task-manager-process-row:hover { background: color-mix(in srgb, var(--desktop-text) 5%, transparent); }
+.task-manager-process-name { min-width: 0; display: flex; align-items: center; gap: 9px; }
+.task-manager-process-icon {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--desktop-outline);
+  border-radius: 7px;
+  background: var(--desktop-surface-low);
+  color: var(--desktop-accent-secondary);
+  font-size: 10px;
+}
+.task-manager-process-name > span:last-child { min-width: 0; display: grid; gap: 2px; }
+.task-manager-process-name strong {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-manager-process-name small {
+  overflow: hidden;
+  color: var(--desktop-muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-manager-process-pid,
+.task-manager-process-status,
+.task-manager-process-memory { color: var(--desktop-muted); }
+.task-manager-process-cpu { font-weight: 500; }
+.task-manager-empty { padding: 28px; color: var(--desktop-muted); font-size: 12px; text-align: center; }
+.task-manager-footer {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 13px;
+  border-top: 1px solid var(--desktop-outline);
+  background: var(--desktop-surface-low);
+  color: var(--desktop-muted);
+  font-size: 10px;
+}
+@media (max-width: 560px) {
+  .task-manager-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task-manager-table-head,
+  .task-manager-process-row { grid-template-columns: minmax(150px, 1fr) 62px 65px; }
+  .task-manager-table-head span:nth-child(3),
+  .task-manager-process-status,
+  .task-manager-table-head span:nth-child(4),
+  .task-manager-process-cpu { display: none; }
+}

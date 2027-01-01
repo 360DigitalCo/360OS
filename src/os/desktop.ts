@@ -3,6 +3,7 @@ import registryData from "../../apps/registry.json";
 import { icon } from "./icons";
 import { mountTerminal } from "../apps/terminal";
 import { mountFiles } from "../apps/files";
+import { mountTaskManager } from "../apps/task-manager";
 import type { AppDefinition, OSUser } from "./types";
 
 const registry = registryData as AppDefinition[];
@@ -217,6 +218,21 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
     }
   }
 
+  if (appId === "task-manager") {
+    const taskManagerHost = windowElement.querySelector<HTMLElement>(".task-manager-mount");
+    if (taskManagerHost) {
+      void mountTaskManager(taskManagerHost).then(dispose => {
+        if (windowElement.isConnected) {
+          appDisposers.set(appId, dispose);
+        } else {
+          dispose();
+        }
+      }).catch(error => {
+        taskManagerHost.textContent = error instanceof Error ? error.message : String(error);
+      });
+    }
+  }
+
   createTaskbarButton(taskbar, definition);
   focusWindow(windowElement, appId);
   wireWindow(root, windowElement, appId);
@@ -226,6 +242,8 @@ function renderAppContent(app: AppDefinition): string {
   switch (app.id) {
     case "files":
       return `<div class="files-mount"></div>`;
+    case "task-manager":
+      return `<div class="task-manager-mount"></div>`;
     case "terminal":
       return `<div class="app-page app-terminal"><div class="terminal-toolbar"><span class="terminal-dot"></span><span>Linux terminal</span><span class="terminal-state" id="terminal-state">Starting</span></div><div class="terminal-mount"></div></div>`;
     case "browser":
