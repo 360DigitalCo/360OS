@@ -80,6 +80,15 @@ if source.count(packages) != 1:
     raise SystemExit("Could not find the pinned Debian package list; review upstream changes.")
 source = source.replace(packages, with_python, 1)
 
+# vm-run defaults to a 512 MiB guest. Debian's WebKit/Xwayland dependency
+# closure needs a larger in-memory overlay while dpkg unpacks its packages.
+for timeout, memory in (("300", "1024"), ("900", "2048")):
+    vm_call = '\\tnode "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --timeout ' + timeout + ' ' + chr(92)
+    vm_call_with_memory = '\\tnode "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --mem ' + memory + ' --timeout ' + timeout + ' ' + chr(92)
+    if source.count(vm_call) != 1:
+        raise SystemExit(f"Expected exactly one Debian vm-run call with timeout {timeout}.")
+    source = source.replace(vm_call, vm_call_with_memory, 1)
+
 image_marker = 'distro_images debian "$stage" "$DEBIAN_TARBALL" "debian-$DEBIAN_VERSION" "${mktree_opts[@]}" "${user_owner[@]}"\n'
 image_addition = """# Install the 360 CLI after Debian's package scripts and default user are ready.
 if [ -n "${KW_360_CLI_DIR:-}" ]; then
