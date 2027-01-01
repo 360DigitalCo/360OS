@@ -109,6 +109,49 @@ if (filterRules < 100) {
 
 console.log(`Prepared ${filterRules.toLocaleString()} bundled Orbit filter rules.`);
 
+function preparePdfViewer() {
+  const temporaryDir = path.join(sourceDir, ".pdfjs-tmp");
+  const viewerDir = path.join(sourceDir, "src", "games", "_pdfjs");
+
+  try {
+    rmSync(temporaryDir, { recursive: true, force: true });
+    mkdirSync(temporaryDir, { recursive: true });
+
+    const packedFile = execFileSync("npm", [
+      "pack",
+      "pdfjs-dist@3.11.174",
+      "--silent"
+    ], {
+      cwd: temporaryDir,
+      encoding: "utf8"
+    }).trim().split(/\\r?\\n/).filter(Boolean).at(-1);
+
+    if (!packedFile) {
+      throw new Error("npm pack did not return a package filename.");
+    }
+
+    execFileSync("tar", [
+      "-xzf",
+      path.join(temporaryDir, packedFile),
+      "-C",
+      temporaryDir
+    ], { stdio: "inherit" });
+
+    const packageDir = path.join(temporaryDir, "package");
+    mkdirSync(viewerDir, { recursive: true });
+    copyFileSync(path.join(packageDir, "build", "pdf.min.js"), path.join(viewerDir, "pdf.min.js"));
+    copyFileSync(path.join(packageDir, "build", "pdf.worker.min.js"), path.join(viewerDir, "pdf.worker.min.js"));
+    copyFileSync(path.join(packageDir, "LICENSE"), path.join(viewerDir, "LICENSE.txt"));
+    console.log("Prepared Orbit's bundled PDF.js viewer.");
+  } catch (error) {
+    console.warn("PDF.js could not be prepared; Orbit will use the system PDF viewer.", error);
+  } finally {
+    rmSync(temporaryDir, { recursive: true, force: true });
+  }
+}
+
+preparePdfViewer();
+
 const binary = path.join(sourceDir, "target", "release", "orbit.exe");
 if (!existsSync(binary)) {
   execFileSync("cargo", ["build", "--release", "--locked"], {
