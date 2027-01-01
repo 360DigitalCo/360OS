@@ -162,6 +162,7 @@ function renderAuthScreen(): void {
           <div class="turnstile-field">
             <div class="turnstile-label">Security verification</div>
             <div id="turnstile-widget" class="turnstile-widget cf-turnstile" data-sitekey="0x4AAAAAAFkrpeNNuDpfEolT" data-theme="auto" aria-label="Cloudflare security verification"></div>
+            <button id="turnstile-retry" class="turnstile-retry" type="button" hidden>Retry security verification</button>
           </div>
           <button id="auth-submit" class="primary-button" type="submit"></button>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite"></p>
@@ -212,25 +213,50 @@ function renderAuthScreen(): void {
 
   setMode(authMode);
 
-  if (turnstileHost) {
+  const retryTurnstile = app.querySelector<HTMLButtonElement>("#turnstile-retry");
+
+  const startTurnstile = async (): Promise<void> => {
+    if (!turnstileHost) return;
+
+    turnstileWidget?.remove();
+    turnstileWidget = null;
+    if (retryTurnstile) {
+      retryTurnstile.hidden = true;
+      retryTurnstile.disabled = true;
+    }
     setAuthStatus("Loading security verification…", "neutral");
-    void mountTurnstile(turnstileHost, {
-      onExpired(): void {
-        setAuthStatus("The security check expired. Complete it again to continue.");
-      },
-      onError(errorCode): void {
-        setAuthStatus("Cloudflare verification failed (" + errorCode + "). Retry the check or review the Turnstile domain settings.");
-      }
-    }).then(widget => {
+
+    try {
+      const widget = await mountTurnstile(turnstileHost, {
+        onExpired(): void {
+          setAuthStatus("The security check expired. Complete it again to continue.");
+        },
+        onError(errorCode): void {
+          setAuthStatus("Cloudflare verification failed (" + errorCode + "). Retry the check or review the Turnstile domain settings.");
+          if (retryTurnstile) retryTurnstile.hidden = false;
+        }
+      });
+
       if (turnstileHost.isConnected) {
         turnstileWidget = widget;
         setAuthStatus("Complete the security check to continue.", "neutral");
       } else {
         widget.remove();
       }
-    }).catch(error => {
+    } catch (error) {
       setAuthStatus(error instanceof Error ? error.message : "Security verification is unavailable.");
-    });
+      if (retryTurnstile) retryTurnstile.hidden = false;
+    } finally {
+      if (retryTurnstile) retryTurnstile.disabled = false;
+    }
+  };
+
+  retryTurnstile?.addEventListener("click", () => {
+    void startTurnstile();
+  });
+
+  if (turnstileHost) {
+    void startTurnstile();
   }
 
   signInTab?.addEventListener("click", () => setMode("sign-in"));
