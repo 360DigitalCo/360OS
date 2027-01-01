@@ -275,6 +275,7 @@ function createTaskbarButton(taskbar: HTMLElement, app: AppDefinition): void {
     if (!windowElement) return;
     if (activeAppId === app.id && !windowElement.classList.contains("minimized")) {
       windowElement.classList.add("minimized");
+      if (app.id === "browser") updateOrbitBounds(windowElement, false);
       activeAppId = null;
       syncTaskbar(taskbar.closest(".desktop")?.parentElement);
     } else {
