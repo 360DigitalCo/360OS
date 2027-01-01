@@ -87,6 +87,14 @@ if [ -n "${KW_360_CLI_DIR:-}" ]; then
   install -m 0644 "$KW_360_CLI_DIR/chat.py" "$stage/usr/share/360-cli/chat.py"
   install -m 0644 "$KW_360_CLI_DIR/LICENSE" "$stage/usr/share/360-cli/LICENSE"
   install -m 0644 "$KW_360_CLI_DIR/README.md" "$stage/usr/share/360-cli/README.md"
+  cat > "$stage/usr/share/360-cli/SOURCE.txt" <<'360SOURCE'
+360 CLI
+Source repository: https://github.com/360DigitalCo/360-CLI
+Exact source commit: ae41046b4b61b098f64f5b088cab31def8539afa
+License: GNU Affero General Public License version 3.0.
+See LICENSE and README.md in this directory.
+360SOURCE
+  chmod 0644 "$stage/usr/share/360-cli/SOURCE.txt"
   if [ -f "$KW_360_CLI_DIR/search.func" ]; then
     install -m 0644 "$KW_360_CLI_DIR/search.func" "$stage/usr/share/360-cli/search.func"
   fi
