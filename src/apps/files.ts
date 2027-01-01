@@ -61,7 +61,7 @@ elif mode == "read":
     if not os.path.isfile(file_path):
         raise ValueError("That file is not a regular file.")
     if os.path.getsize(file_path) > 16 * 1024 * 1024:
-        raise ValueError("Files larger than 2 MiB must be downloaded instead of edited.")
+        raise ValueError("Files larger than 16 MiB cannot be downloaded from this window.")
     with open(file_path, "rb") as source:
         print(base64.b64encode(source.read()).decode("ascii"))
 
@@ -463,15 +463,6 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-}
-
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
 }
 
 function decodeBase64(value: string): Uint8Array {
