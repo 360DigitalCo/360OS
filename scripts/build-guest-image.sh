@@ -116,6 +116,9 @@ See LICENSE and README.md in this directory.
   if [ -f "$KW_360_CLI_DIR/ui/banner.txt" ]; then
     install -m 0644 "$KW_360_CLI_DIR/ui/banner.txt" "$stage/usr/share/360-cli/ui/banner.txt"
   fi
+  if [ -f "$KW_360_CLI_DIR/ui/whoami.txt" ]; then
+    install -m 0644 "$KW_360_CLI_DIR/ui/whoami.txt" "$stage/usr/share/360-cli/ui/whoami.txt"
+  fi
   cat > "$stage/usr/bin/360" <<'360CLI'
 #!/usr/bin/env bash
 exec /usr/share/360-cli/360.sh "$@"
