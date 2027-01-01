@@ -225,7 +225,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
     if (list) list.innerHTML = '<div class="files-loading">Loading folder…</div>';
 
     try {
-      const data = JSON.parse(await execute("list", path)) as GuestDirectory;
+      const data = JSON.parse(await execute("list", [path])) as GuestDirectory;
       currentEntries = data.entries;
       renderEntries();
       setStatus(data.path);
@@ -275,7 +275,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
         setStatus("Large file downloaded. Files up to 2 MiB can be opened in the editor.");
         return;
       }
-      const encoded = (await execute("read", path)).trim();
+      const encoded = (await execute("read", [path])).trim();
       const bytes = decodeBase64(encoded);
       let text: string;
       try {
@@ -300,7 +300,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
 
   const downloadFile = async (path: string, knownBytes?: Uint8Array): Promise<void> => {
     try {
-      const bytes = knownBytes ?? decodeBase64((await execute("read", path)).trim());
+      const bytes = knownBytes ?? decodeBase64((await execute("read", [path])).trim());
       const blob = new Blob([bytes.slice().buffer as ArrayBuffer]);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
