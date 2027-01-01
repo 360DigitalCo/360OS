@@ -4,11 +4,17 @@ import { createAuthSession } from "./auth/session";
 import { mountDesktop } from "./os/desktop";
 import type { OSUser } from "./os/types";
 
-const app = document.querySelector<HTMLDivElement>("#app");
+function getAppRoot(): HTMLDivElement {
+  const root = document.querySelector<HTMLDivElement>("#app");
 
-if (!app) {
-  throw new Error("The 360 OS application root is missing.");
+  if (!root) {
+    throw new Error("The 360 OS application root is missing.");
+  }
+
+  return root;
 }
+
+const app = getAppRoot();
 
 let authMode: "sign-in" | "sign-up" = "sign-in";
 
