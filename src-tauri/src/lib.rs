@@ -245,7 +245,7 @@ mod embedded_orbit_window {
                 y,
                 width.min(i32::MAX as u32) as i32,
                 height.min(i32::MAX as u32) as i32,
-                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOACTIVATE | SWP_FRAMECHANGED,
             ) == 0 {
                 return Err("Windows could not position the embedded Orbit window.".into());
             }
