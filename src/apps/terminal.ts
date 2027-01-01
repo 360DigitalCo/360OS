@@ -230,12 +230,13 @@ export async function runGuestCommand(
   file: string,
   user: OSUser,
   args: readonly string[] = [],
-  options: { cwd?: string; user?: string } = {}
+  options: { cwd?: string; user?: string; input?: Uint8Array | string } = {}
 ): Promise<string> {
   const kernel = await prepareGuest(user);
   const result = await kernel.exec(file, args, {
     user: options.user ?? "user",
-    cwd: options.cwd ?? "/home/user"
+    cwd: options.cwd ?? "/home/user",
+    input: options.input
   });
 
   if (result.exitCode !== 0) {

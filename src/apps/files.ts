@@ -67,7 +67,7 @@ elif mode == "read":
 
 elif mode == "write":
     file_path = safe_path(sys.argv[2])
-    payload = base64.b64decode(sys.argv[3], validate=True)
+    payload = sys.stdin.buffer.read()
     if len(payload) > 2 * 1024 * 1024:
         raise ValueError("Text files are limited to 2 MiB.")
     if os.path.isdir(file_path):
@@ -81,7 +81,7 @@ elif mode == "write":
 elif mode == "upload":
     folder = safe_path(sys.argv[2])
     name = safe_name(sys.argv[3])
-    payload = base64.b64decode(sys.argv[4], validate=True)
+    payload = sys.stdin.buffer.read()
     if not os.path.isdir(folder):
         raise ValueError("The destination folder no longer exists.")
     destination = os.path.join(folder, name)
@@ -196,8 +196,12 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
   let editorPath = "";
   const history: string[] = [];
 
-  const execute = async (mode: string, ...args: string[]): Promise<string> =>
-    runGuestCommand("python3", user, ["-c", PYTHON, mode, ...args]);
+  const execute = async (
+    mode: string,
+    args: string[] = [],
+    input?: Uint8Array
+  ): Promise<string> =>
+    runGuestCommand("python3", user, ["-c", PYTHON, mode, ...args], { input });
 
   const setStatus = (message: string): void => {
     if (status) status.textContent = message;
@@ -318,7 +322,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
   const saveEditor = async (): Promise<void> => {
     if (!editorPath) return;
     try {
-      await execute("write", editorPath, encodeBase64(new TextEncoder().encode(editorContent.value)));
+      await execute("write", [editorPath], new TextEncoder().encode(editorContent.value));
       closeEditor();
       await navigate(currentPath, false);
       setStatus("Saved " + editorPath.split("/").pop());
@@ -352,13 +356,13 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
       }
       if (action === "new-folder") {
         const name = window.prompt("New folder name");
-        if (name?.trim()) void execute("mkdir", currentPath, name.trim()).then(() => navigate(currentPath, false)).catch(showError);
+        if (name?.trim()) void execute("mkdir", [currentPath, name.trim()]).then(() => navigate(currentPath, false)).catch(showError);
       }
       if (action === "new-file") {
         const name = window.prompt("New file name");
         if (name?.trim()) {
           const path = currentPath.replace(/\/$/, "") + "/" + name.trim();
-          void execute("write", path, encodeBase64(new Uint8Array())).then(() => openFile(path)).catch(showError);
+          void execute("write", [path], new Uint8Array()).then(() => openFile(path)).catch(showError);
         }
       }
       if (action === "upload") uploadInput?.click();
@@ -377,7 +381,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
       const oldName = oldPath.split("/").pop() ?? "";
       const name = window.prompt("Rename item", oldName);
       if (name?.trim() && name.trim() !== oldName) {
-        void execute("rename", oldPath, name.trim()).then(() => navigate(currentPath, false)).catch(showError);
+        void execute("rename", [oldPath, name.trim()]).then(() => navigate(currentPath, false)).catch(showError);
       }
       return;
     }
@@ -386,7 +390,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
     if (remove?.dataset.fileDelete) {
       const path = remove.dataset.fileDelete;
       if (window.confirm("Delete " + path.split("/").pop() + "?")) {
-        void execute("delete", path).then(() => navigate(currentPath, false)).catch(showError);
+        void execute("delete", [path]).then(() => navigate(currentPath, false)).catch(showError);
       }
       return;
     }
@@ -418,7 +422,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
       try {
         if (file.size > 16 * 1024 * 1024) throw new Error(file.name + " is larger than the 16 MiB upload limit.");
         const data = new Uint8Array(await file.arrayBuffer());
-        await execute("upload", currentPath, file.name, encodeBase64(data));
+        await execute("upload", [currentPath, file.name], data);
       } catch (error) {
         showError(error);
       }
