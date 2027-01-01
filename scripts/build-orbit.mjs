@@ -124,7 +124,7 @@ function preparePdfViewer() {
     ], {
       cwd: temporaryDir,
       encoding: "utf8"
-    }).trim().split(/\\r?\\n/).filter(Boolean).at(-1);
+    }).trim();
 
     if (!packedFile) {
       throw new Error("npm pack did not return a package filename.");
