@@ -21,7 +21,8 @@
         "center": true,
         "resizable": true,
         "fullscreen": false,
-        "decorations": true
+        "decorations": true,
+        "dataDirectory": "360OS"
       }
     ],
     "security": {
@@ -46,11 +47,11 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/alpine-cli.erofs": "alpine-cli.erofs",
       "resources/orbit/orbit.exe": "orbit/orbit.exe",
       "resources/orbit/ORBIT-LICENSE.txt": "orbit/ORBIT-LICENSE.txt",
       "resources/orbit/CREDITS.md": "orbit/CREDITS.md",
-      "resources/orbit/SOURCE.txt": "orbit/SOURCE.txt"
+      "resources/orbit/SOURCE.txt": "orbit/SOURCE.txt",
+      "resources/debian-cli.erofs": "debian-cli.erofs"
     }
   }
 }

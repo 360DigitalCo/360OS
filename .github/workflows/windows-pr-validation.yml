@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-guest-image:
-    name: Build Alpine guest with 360 CLI
+    name: Build Debian guest with 360 CLI
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 
@@ -48,19 +48,19 @@ jobs:
       - name: Install host image tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl python3 zstd
+          sudo apt-get install -y curl python3 zstd xz-utils gpgv
 
       - name: Install 360 OS dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build the CLI-enabled Alpine image
+      - name: Build the CLI-enabled Debian image
         run: bash scripts/build-guest-image.sh
 
-      - name: Upload the Alpine image
+      - name: Upload the Debian image
         uses: actions/upload-artifact@v4
         with:
-          name: alpine-cli-image
-          path: src-tauri/resources/alpine-cli.erofs
+          name: debian-cli-image
+          path: src-tauri/resources/debian-cli.erofs
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -88,10 +88,10 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Download the Alpine guest image
+      - name: Download the Debian guest image
         uses: actions/download-artifact@v4
         with:
-          name: alpine-cli-image
+          name: debian-cli-image
           path: src-tauri/resources
 
       - name: Build the Windows installer

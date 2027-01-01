@@ -19,7 +19,7 @@ async function resolveDistroUrl(): Promise<string> {
   if (configuredDistroUrl) return configuredDistroUrl;
 
   try {
-    const imagePath = await resolveResource("alpine-cli.erofs");
+    const imagePath = await resolveResource("debian-cli.erofs");
     return convertFileSrc(imagePath);
   } catch {
     return "";
@@ -49,13 +49,13 @@ async function bootKernel(): Promise<KernelInstance> {
   hasGuestNetwork = Boolean(wispUrl);
 
   const kernel = await createKernel({
-    worker: false,
+    worker: true,
     memoryMiB: 512,
     distro: distroUrl || undefined,
     net: wispUrl
       ? { kind: "net", backend: { kind: "wisp", servers: [wispUrl] } }
       : undefined,
-    disks: [{ kind: "data", template: "bundled" }],
+    disks: [{ kind: "data", template: "bundled", backend: "opfs" }],
     log: message => console.warn("[360 OS kernel]", message)
   });
 
@@ -129,10 +129,8 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
   const script = hasDistro
     ? [
       "set -eu",
-      "if ! grep -q '^user:' /etc/group; then addgroup -g 1000 user || addgroup user; fi",
-      "if ! grep -q '^user:' /etc/passwd; then adduser -D -h /home/user -s /bin/ash -G user user || adduser -D user; fi",
-      "grep -q '^wheel:' /etc/group || addgroup wheel",
-      "addgroup user wheel 2>/dev/null || true",
+      "id -u user >/dev/null",
+      "id -gn user >/dev/null",
       "mkdir -p /etc/profile.d /home/user",
       "chown user:user /home/user",
       "chmod 700 /home/user",
@@ -307,11 +305,11 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
     terminal.writeln("Kernel ready. Opening a Linux shell…");
     terminal.writeln("360 account identity: " + user.username);
     if (hasDistro) {
-      terminal.writeln("Alpine userland ready. Run \"360\" to open the preinstalled 360 CLI.");
+      terminal.writeln("Debian userland ready. Run \"360\" to open the preinstalled 360 CLI.");
       terminal.writeln("The guest user has passwordless sudo inside this Linux environment.");
     } else {
       terminal.writeln("Base BusyBox image: root shell. The preinstalled CLI image is unavailable in this build.");
-      terminal.writeln("Set VITE_UNKERNEL_DISTRO_URL to use a hosted Alpine image.");
+      terminal.writeln("Set VITE_UNKERNEL_DISTRO_URL to use a hosted Debian image.");
     }
     if (!hasGuestNetwork) {
       terminal.writeln("Guest network is disabled. Set VITE_UNKERNEL_WISP_URL to a Wisp proxy for network commands.");
