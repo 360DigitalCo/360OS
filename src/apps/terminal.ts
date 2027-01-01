@@ -54,12 +54,19 @@ function shellQuote(value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
-function userShellConfig(user: OSUser): string {
+function accountShellConfig(user: OSUser): string {
   return [
-    "# 360 OS shell identity. You can edit this file.",
-    "# whoami reads this file each time it runs.",
+    "# Managed by 360 OS. This file follows the signed-in account.",
     "OS360_USERNAME=" + shellQuote(user.username),
     "OS360_DISPLAY_NAME=" + shellQuote(user.displayName),
+    ""
+  ].join("\n");
+}
+
+function defaultShellConfig(): string {
+  return [
+    "# 360 OS shell configuration.",
+    "# Add your own aliases, functions, and environment settings here.",
     ""
   ].join("\n");
 }
@@ -67,11 +74,17 @@ function userShellConfig(user: OSUser): string {
 function shellStartupConfig(): string {
   return [
     "# 360 OS interactive shell setup.",
+    'if [ -r "$HOME/.360os-account" ]; then',
+    '  . "$HOME/.360os-account"',
+    "fi",
     'if [ -r "$HOME/.360osrc" ]; then',
     '  . "$HOME/.360osrc"',
     "fi",
     "",
     "whoami() {",
+    '  if [ -r "$HOME/.360os-account" ]; then',
+    '    . "$HOME/.360os-account"',
+    "  fi",
     '  if [ -r "$HOME/.360osrc" ]; then',
     '    . "$HOME/.360osrc"',
     "  fi",
@@ -88,20 +101,28 @@ function shellStartupConfig(): string {
 }
 
 async function configureShell(kernel: KernelInstance, user: OSUser): Promise<void> {
-  const config = shellQuote(userShellConfig(user));
+  const accountConfig = shellQuote(accountShellConfig(user));
+  const shellConfig = shellQuote(defaultShellConfig());
   const startup = shellQuote(shellStartupConfig());
   const script = hasDistro
     ? [
       "set -eu",
       "mkdir -p /etc/profile.d /home/user",
-      "printf '%s' " + config + " > /home/user/.360osrc",
+      "printf '%s' " + accountConfig + " > /home/user/.360os-account",
+      "if [ ! -e /home/user/.360osrc ]; then printf '%s' " + shellConfig + " > /home/user/.360osrc; fi",
       "printf '%s' " + shellQuote([
         "# Add 360 OS identity support to unkernel's interactive shell setup.",
+        'if [ -r "$HOME/.360os-account" ]; then',
+        '  . "$HOME/.360os-account"',
+        "fi",
         'if [ -r "$HOME/.360osrc" ]; then',
         '  . "$HOME/.360osrc"',
         "fi",
         "",
         "whoami() {",
+        '  if [ -r "$HOME/.360os-account" ]; then',
+        '    . "$HOME/.360os-account"',
+        "  fi",
         '  if [ -r "$HOME/.360osrc" ]; then',
         '    . "$HOME/.360osrc"',
         "  fi",
@@ -114,16 +135,17 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
         'PS1="360:${OS360_USERNAME:-user} $ "',
         ""
       ].join("\n")) + " > /etc/profile.d/kw-360os.sh",
-      "chown user:user /home/user/.360osrc",
-      "chmod 600 /home/user/.360osrc",
+      "chown user:user /home/user/.360os-account /home/user/.360osrc",
+      "chmod 600 /home/user/.360os-account /home/user/.360osrc",
       "chmod 644 /etc/profile.d/kw-360os.sh"
     ].join("\n")
     : [
       "set -eu",
       "mkdir -p /root",
-      "printf '%s' " + config + " > /root/.360osrc",
+      "printf '%s' " + accountConfig + " > /root/.360os-account",
+      "if [ ! -e /root/.360osrc ]; then printf '%s' " + shellConfig + " > /root/.360osrc; fi",
       "printf '%s' " + startup + " > /root/.360os-profile",
-      "chmod 600 /root/.360osrc",
+      "chmod 600 /root/.360os-account /root/.360osrc",
       "chmod 600 /root/.360os-profile"
     ].join("\n");
 
