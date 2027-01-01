@@ -324,30 +324,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 
 
-/* Turnstile must have a real, visible layout box inside the authentication panel. */
-.turnstile-field {
-  display: grid;
-  justify-items: start;
-  gap: 9px;
-  min-width: 0;
-  padding: 13px 0 3px;
-  border-top: 1px solid var(--color-outline);
-}
-.turnstile-label {
-  color: var(--color-text-secondary);
-  font-size: 13px;
-}
-.turnstile-widget {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 66px;
-  overflow: visible;
-}
-.turnstile-widget > div {
-  max-width: 100%;
-}
 
 /* Cocoa / Aqua-inspired window materials and controls. */
 .desktop .taskbar {
@@ -1126,14 +1102,3 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .browser-embed-error p { max-width: 440px; margin: 0; color: var(--desktop-muted); font-size: 12px; line-height: 1.6; }
 
 
-.turnstile-retry {
-  justify-self: start;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-accent, #60a5fa);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.turnstile-retry[hidden] { display: none; }
