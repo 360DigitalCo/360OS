@@ -1,7 +1,6 @@
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { createAuthSession } from "./auth/session";
-import { mountTurnstile, type TurnstileWidget } from "./auth/turnstile";
 import { disposeDesktop, mountDesktop } from "./os/desktop";
 import type { OSUser } from "./os/types";
 
@@ -14,7 +13,6 @@ if (!appElement) {
 const app: HTMLDivElement = appElement;
 
 let authMode: "sign-in" | "sign-up" = "sign-in";
-let turnstileWidget: TurnstileWidget | null = null;
 
 function setAuthStatus(message: string, tone: "neutral" | "success" | "error" = "error"): void {
   const status = app.querySelector<HTMLElement>("#auth-status");
@@ -24,14 +22,8 @@ function setAuthStatus(message: string, tone: "neutral" | "success" | "error" = 
   }
 }
 
-function removeTurnstile(): void {
-  turnstileWidget?.remove();
-  turnstileWidget = null;
-}
-
 const auth = createAuthSession({
   onAuthenticated(user: OSUser): void {
-    removeTurnstile();
     mountDesktop(app, user);
   },
   onSignedOut(): void {
@@ -124,7 +116,6 @@ function playStartupIntro(): Promise<void> {
 }
 
 function renderAuthScreen(): void {
-  removeTurnstile();
 
   app.innerHTML = `
     <main class="auth-screen" data-style="signature">
@@ -159,11 +150,6 @@ function renderAuthScreen(): void {
             <label for="account-password">Password</label>
             <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="6" required placeholder="Your 360 password">
           </div>
-          <div class="turnstile-field">
-            <div class="turnstile-label">Security verification</div>
-            <div id="turnstile-widget" class="turnstile-widget cf-turnstile" data-sitekey="0x4AAAAAAFkrpeNNuDpfEolT" data-theme="auto" aria-label="Cloudflare security verification"></div>
-            <button id="turnstile-retry" class="turnstile-retry" type="button" hidden>Retry security verification</button>
-          </div>
           <button id="auth-submit" class="primary-button" type="submit"></button>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite"></p>
         </form>
@@ -178,10 +164,8 @@ function renderAuthScreen(): void {
   const usernameField = app.querySelector<HTMLElement>("#username-field");
   const usernameInput = app.querySelector<HTMLInputElement>("#account-username");
   const passwordInput = app.querySelector<HTMLInputElement>("#account-password");
-  const turnstileHost = app.querySelector<HTMLElement>("#turnstile-widget");
 
   function setMode(mode: "sign-in" | "sign-up"): void {
-    turnstileWidget?.reset();
     authMode = mode;
     const signingUp = mode === "sign-up";
 
@@ -213,75 +197,18 @@ function renderAuthScreen(): void {
 
   setMode(authMode);
 
-  const retryTurnstile = app.querySelector<HTMLButtonElement>("#turnstile-retry");
-
-  const startTurnstile = async (): Promise<void> => {
-    if (!turnstileHost) return;
-
-    turnstileWidget?.remove();
-    turnstileWidget = null;
-    if (retryTurnstile) {
-      retryTurnstile.hidden = true;
-      retryTurnstile.disabled = true;
-    }
-    setAuthStatus("Loading security verification…", "neutral");
-
-    try {
-      const widget = await mountTurnstile(turnstileHost, {
-        onExpired(): void {
-          setAuthStatus("The security check expired. Complete it again to continue.");
-        },
-        onError(errorCode): void {
-          setAuthStatus("Cloudflare verification failed (" + errorCode + "). Retry the check or review the Turnstile domain settings.");
-          if (retryTurnstile) retryTurnstile.hidden = false;
-        }
-      });
-
-      if (turnstileHost.isConnected) {
-        turnstileWidget = widget;
-        setAuthStatus("Complete the security check to continue.", "neutral");
-      } else {
-        widget.remove();
-      }
-    } catch (error) {
-      setAuthStatus(error instanceof Error ? error.message : "Security verification is unavailable.");
-      if (retryTurnstile) retryTurnstile.hidden = false;
-    } finally {
-      if (retryTurnstile) retryTurnstile.disabled = false;
-    }
-  };
-
-  retryTurnstile?.addEventListener("click", () => {
-    void startTurnstile();
-  });
-
-  if (turnstileHost) {
-    void startTurnstile();
-  }
-
   signInTab?.addEventListener("click", () => setMode("sign-in"));
   signUpTab?.addEventListener("click", () => setMode("sign-up"));
 
   form?.addEventListener("submit", event => {
     event.preventDefault();
     if (!form.reportValidity()) return;
-    const captchaToken = turnstileWidget?.getToken();
-    if (!captchaToken) {
-      setAuthStatus(turnstileWidget
-        ? "Complete the security check before continuing."
-        : "Security verification is still loading or unavailable. Check your connection and retry.");
-      return;
-    }
-
     const values = new FormData(form);
     void auth.submit({
       mode: authMode,
       email: String(values.get("email") ?? "").trim(),
       password: String(values.get("password") ?? ""),
-      username: String(values.get("username") ?? ""),
-      captchaToken
-    }).finally(() => {
-      turnstileWidget?.reset();
+      username: String(values.get("username") ?? "")
     });
   });
 
