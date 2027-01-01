@@ -41,7 +41,7 @@ jobs:
           tauriScript: npm run tauri
           args: --target x86_64-pc-windows-msvc
           tagName: ${{ github.ref_name }}
-          releaseName: 360 OS ${{ github.ref_name }}
+          releaseName: "360 OS ${{ github.ref_name }}"
           releaseBody: |
             Windows installer for 360 OS.
 

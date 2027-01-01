@@ -40,7 +40,7 @@ Only the public Supabase publishable key is used in the client. Never add a serv
 
 The distributable target is a Windows NSIS setup executable (`*-setup.exe`). The release workflow builds x64 Windows only and attaches the installer to a draft GitHub Release.
 
-Requirements: Node.js 24.20+, npm, Rust stable, Microsoft C++ Build Tools, and WebView2.
+Requirements: Node.js 24.20+, npm, Rust stable, Microsoft C++ Build Tools, and an Evergreen WebView2 runtime with JavaScript Promise Integration (Edge 137 or newer). The terminal checks for JSPI at startup and reports a clear compatibility error when it is unavailable.
 
 ```sh
 npm install
