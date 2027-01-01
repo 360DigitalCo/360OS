@@ -14,14 +14,6 @@ const app: HTMLDivElement = appElement;
 
 let authMode: "sign-in" | "sign-up" = "sign-in";
 
-function setAuthStatus(message: string, tone: "neutral" | "success" | "error" = "error"): void {
-  const status = app.querySelector<HTMLElement>("#auth-status");
-  if (status) {
-    status.textContent = message;
-    status.dataset.tone = tone;
-  }
-}
-
 const auth = createAuthSession({
   onAuthenticated(user: OSUser): void {
     mountDesktop(app, user);
