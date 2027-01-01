@@ -482,6 +482,17 @@ fn launch_orbit_embedded(
 }
 
 #[tauri::command]
+fn close_orbit(state: tauri::State<'_, OrbitEmbeddingState>) -> Result<(), String> {
+    let mut slot = state
+        .child
+        .lock()
+        .map_err(|_| "The embedded browser state is unavailable.".to_string())?;
+
+    *slot = None;
+    Ok(())
+}
+
+#[tauri::command]
 fn set_orbit_bounds(
     state: tauri::State<'_, OrbitEmbeddingState>,
     x: i32,
@@ -530,7 +541,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(TaskManagerState::new())
         .manage(OrbitEmbeddingState { child: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![launch_orbit, launch_orbit_embedded, set_orbit_bounds, task_manager_snapshot])
+        .invoke_handler(tauri::generate_handler![launch_orbit, launch_orbit_embedded, set_orbit_bounds, close_orbit, task_manager_snapshot])
         .run(tauri::generate_context!())
         .expect("failed to run 360 OS");
 }

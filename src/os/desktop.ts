@@ -530,7 +530,12 @@ function focusWindow(windowElement: HTMLElement, appId: string): void {
 function closeWindow(root: HTMLElement, appId: string): void {
   const windowElement = openWindows.get(appId);
   if (!windowElement) return;
-  if (appId === "browser") updateOrbitBounds(windowElement, false);
+  if (appId === "browser") {
+    updateOrbitBounds(windowElement, false);
+    void invoke("close_orbit").catch(error => {
+      showDesktopNotice(root, error instanceof Error ? error.message : String(error));
+    });
+  }
   appDisposers.get(appId)?.();
   appDisposers.delete(appId);
   windowElement.remove();
