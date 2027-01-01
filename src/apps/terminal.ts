@@ -182,6 +182,9 @@ function shellStartupConfig(): string {
     '    . "$HOME/.360osrc"',
     "  fi",
     '  if [ -n "${OS360_USERNAME:-}" ]; then',
+    '    if [ -r /usr/share/360-cli/ui/whoami.txt ]; then',
+    '      cat /usr/share/360-cli/ui/whoami.txt',
+    "    fi",
     '    printf \'%s\\n\' "$OS360_USERNAME"',
     "  else",
     "    command whoami",
@@ -243,12 +246,14 @@ async function configureShell(kernel: KernelHandle, user: OSUser): Promise<void>
     ].join("\n")
     : [
       "set -eu",
-      "mkdir -p /root /home/user/Desktop /home/user/Documents /home/user/Downloads /home/user/Pictures /home/user/Music /home/user/Videos",
+      "mkdir -p /root /etc/profile.d /home/user/Desktop /home/user/Documents /home/user/Downloads /home/user/Pictures /home/user/Music /home/user/Videos",
       "printf '%s' " + accountConfig + " > /root/.360os-account",
       "if [ ! -e /root/.360osrc ]; then printf '%s' " + shellConfig + " > /root/.360osrc; fi",
       "printf '%s' " + startup + " > /root/.360os-profile",
+      "printf '%s' " + startup + " > /etc/profile.d/kw-360os.sh",
       "chmod 600 /root/.360os-account /root/.360osrc",
-      "chmod 600 /root/.360os-profile"
+      "chmod 600 /root/.360os-profile",
+      "chmod 644 /etc/profile.d/kw-360os.sh"
     ].join("\n");
 
   const result = await kernel.exec("sh", ["-c", script], { user: "root" });
@@ -431,7 +436,7 @@ export async function mountTerminal(container: HTMLElement, user: OSUser): Promi
       user: guestUser,
       cwd: guestHome,
       env: {
-        ENV: hasDistro && hasGuestAccount ? "/usr/lib/kw/shrc" : "/root/.360os-profile"
+        ENV: hasDistro ? "/usr/lib/kw/shrc" : "/root/.360os-profile"
       }
     });
 
