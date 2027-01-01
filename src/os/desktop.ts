@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import registryData from "../../apps/registry.json";
 import { icon } from "./icons";
 import { mountTerminal } from "../apps/terminal";
+import { mountFiles } from "../apps/files";
 import type { AppDefinition, OSUser } from "./types";
 
 const registry = registryData as AppDefinition[];
@@ -201,6 +202,21 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
     }
   }
 
+  if (appId === "files") {
+    const filesHost = windowElement.querySelector<HTMLElement>(".files-mount");
+    if (filesHost) {
+      void mountFiles(filesHost, user).then(dispose => {
+        if (windowElement.isConnected) {
+          appDisposers.set(appId, dispose);
+        } else {
+          dispose();
+        }
+      }).catch(error => {
+        filesHost.textContent = error instanceof Error ? error.message : String(error);
+      });
+    }
+  }
+
   createTaskbarButton(taskbar, definition);
   focusWindow(windowElement, appId);
   wireWindow(root, windowElement, appId);
@@ -209,7 +225,7 @@ function launchApp(root: HTMLElement, appId: string, user: OSUser): void {
 function renderAppContent(app: AppDefinition): string {
   switch (app.id) {
     case "files":
-      return `<div class="app-page"><div class="app-page-heading"><h2>Files</h2><p>Your computer's files, in one place.</p></div><div class="empty-state"><span class="empty-state-icon">${icon("files")}</span><h3>File access is being connected</h3><p>The native file service will provide access to folders you choose.</p></div></div>`;
+      return `<div class="files-mount"></div>`;
     case "terminal":
       return `<div class="app-page app-terminal"><div class="terminal-toolbar"><span class="terminal-dot"></span><span>Linux terminal</span><span class="terminal-state" id="terminal-state">Starting</span></div><div class="terminal-mount"></div></div>`;
     case "browser":

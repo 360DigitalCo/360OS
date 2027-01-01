@@ -228,8 +228,8 @@ export async function prepareGuest(user: OSUser): Promise<KernelHandle> {
 
 export async function runGuestCommand(
   file: string,
-  args: readonly string[] = [],
   user: OSUser,
+  args: readonly string[] = [],
   options: { cwd?: string; user?: string } = {}
 ): Promise<string> {
   const kernel = await prepareGuest(user);
