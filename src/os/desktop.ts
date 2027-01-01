@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import registryData from "../../apps/registry.json";
 import { icon } from "./icons";
-import { mountTerminal } from "../apps/terminal";
+import { mountTerminal, shutdownGuest } from "../apps/terminal";
 import { mountFiles } from "../apps/files";
 import { mountTaskManager } from "../apps/task-manager";
 import type { AppDefinition, OSUser } from "./types";
@@ -29,7 +29,10 @@ export function disposeDesktop(root: HTMLElement): void {
   activeAppId = null;
   root.querySelectorAll(".os-window").forEach(windowElement => windowElement.remove());
 
-  void invoke("close_orbit").catch(error => {
+  void Promise.all([
+    invoke("close_orbit"),
+    shutdownGuest()
+  ]).catch(error => {
     showDesktopNotice(root, error instanceof Error ? error.message : String(error));
   });
 }

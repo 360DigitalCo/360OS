@@ -8,6 +8,7 @@ import type { OSUser } from "../os/types";
 import "@xterm/xterm/css/xterm.css";
 
 let kernelPromise: Promise<KernelHandle> | null = null;
+let shutdownPromise: Promise<void> | null = null;
 let shellConfigPromise: Promise<void> | null = null;
 let shellConfigUsername = "";
 let wasiServer: ReturnType<typeof serveWasiPrograms> | null = null;
@@ -34,6 +35,10 @@ async function resolveDistroUrl(): Promise<string> {
 }
 
 function getKernel(): Promise<KernelHandle> {
+  if (shutdownPromise) {
+    return shutdownPromise.then(() => getKernel());
+  }
+
   if (!kernelPromise) {
     kernelPromise = bootKernel().catch(error => {
       kernelPromise = null;
@@ -95,6 +100,35 @@ async function bootKernel(): Promise<KernelHandle> {
   }
 
   return kernel;
+}
+
+export function shutdownGuest(): Promise<void> {
+  if (shutdownPromise) return shutdownPromise;
+
+  const running = kernelPromise;
+  kernelPromise = null;
+  shellConfigPromise = null;
+  shellConfigUsername = "";
+
+  const server = wasiServer;
+  wasiServer = null;
+  server?.close();
+
+  if (!running) return Promise.resolve();
+
+  shutdownPromise = (async (): Promise<void> => {
+    try {
+      const kernel = await running;
+      await kernel.sync({ timeout: 10000 });
+      await kernel.stop({ reason: "360 OS account signed out" });
+    } catch (error) {
+      console.warn("[360 OS] The Linux guest could not shut down cleanly.", error);
+    }
+  })().finally(() => {
+    shutdownPromise = null;
+  });
+
+  return shutdownPromise;
 }
 
 function shellQuote(value: string): string {
