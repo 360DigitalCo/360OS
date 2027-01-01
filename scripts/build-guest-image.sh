@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UNKERNEL_COMMIT="8c60aa603a3e57e385b2abc7217702faf9a6cf81"
 CLI_COMMIT="ae41046b4b61b098f64f5b088cab31def8539afa"
+APK_KEY_NAME="alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
+APK_KEY="$ROOT_DIR/scripts/keys/$APK_KEY_NAME"
+APK_KEY_SHA256="207e4696d3c05f7cb05966aee557307151f1f00217af4143c1bcaf33b8df733f"
 UNKERNEL_DIR="${UNKERNEL_SOURCE_DIR:-$ROOT_DIR/unkernel-source}"
 CLI_DIR="${CLI_SOURCE_DIR:-$ROOT_DIR/cli-source}"
 WORK_DIR="${RUNNER_TEMP:-$ROOT_DIR/.cache}/360os-guest-build"
@@ -49,6 +52,14 @@ docker info >/dev/null 2>&1 || { echo "The Docker daemon is not available." >&2;
 command -v zig >/dev/null || { echo "Zig 0.16.0 is required to build the EROFS image." >&2; exit 1; }
 command -v zstd >/dev/null || { echo "zstd is required to report and verify the EROFS image." >&2; exit 1; }
 command -v node >/dev/null || { echo "Node.js 24.20 or newer is required to smoke-test the guest." >&2; exit 1; }
+if [[ ! -f "$APK_KEY" ]]; then
+  printf 'Missing Alpine package-signing key: %s\n' "$APK_KEY" >&2
+  exit 1
+fi
+printf '%s  %s\n' "$APK_KEY_SHA256" "$APK_KEY" | sha256sum --check --status || {
+  echo "The Alpine package-signing key checksum does not match the pinned upstream key." >&2
+  exit 1
+}
 
 mkdir -p "$APK_DIR" "$BASE_OUT" "$DISTRO_OUT" "$BUILD_DIR"
 cp "$KERNEL_WASM" "$BASE_OUT/unkernel.wasm"
@@ -56,8 +67,9 @@ cp "$KERNEL_WASM" "$BASE_OUT/unkernel.wasm"
 echo "Fetching the 360 CLI runtime packages for Alpine aarch64..."
 docker run --rm --platform linux/amd64 \
   -v "$APK_DIR:/out" \
+  -v "$ROOT_DIR/scripts/keys:/tmp/alpine-keys:ro" \
   alpine:3.24.4 \
-  sh -euxc 'apk --arch aarch64 update && apk --arch aarch64 fetch --recursive --output /out bash curl python3'
+  sh -euxc 'install -m 0644 "/tmp/alpine-keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub" "/etc/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub" && apk --arch aarch64 update && apk --arch aarch64 fetch --recursive --output /out bash curl python3'
 
 echo "Preparing the pinned unkernel Alpine image builder..."
 python3 - "$UNKERNEL_DIR/guest/distro/alpine/build.sh" <<'PY'
@@ -73,6 +85,9 @@ apk_addition = apk_marker + """  if [ -n "${KW_EXTRA_APK_DIR:-}" ]; then
       [ -f "$package" ] || continue
       cp -f "$package" "$stage/kw-apks/"
     done
+  fi
+  if [ -n "${KW_APK_SIGNING_KEY:-}" ]; then
+    install -D -m 0644 "$KW_APK_SIGNING_KEY" "$stage/etc/apk/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub"
   fi
 """
 if source.count(apk_marker) != 1:
@@ -122,6 +137,7 @@ KW_DISTRO_OUT="$DISTRO_OUT" \
 KW_DISTRO_FORMATS=erofs \
 KW_EXTRA_APK_DIR="$APK_DIR" \
 KW_360_CLI_DIR="$CLI_DIR" \
+KW_APK_SIGNING_KEY="$APK_KEY" \
   bash "$UNKERNEL_DIR/guest/build.sh" distro alpine
 
 IMAGE="$DISTRO_OUT/alpine.erofs"
