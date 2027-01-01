@@ -30,7 +30,7 @@ def safe_path(value):
     return path
 
 def safe_name(value):
-    if not value or value in (".", "..") or "/" in value or "\\\\" in value:
+    if not value or value in (".", "..") or "/" in value or "\\" in value:
         raise ValueError("Enter a valid file or folder name.")
     if any(ord(ch) < 32 for ch in value):
         raise ValueError("File names cannot contain control characters.")
@@ -60,7 +60,7 @@ elif mode == "read":
     file_path = safe_path(sys.argv[2])
     if not os.path.isfile(file_path):
         raise ValueError("That file is not a regular file.")
-    if os.path.getsize(file_path) > 2 * 1024 * 1024:
+    if os.path.getsize(file_path) > 16 * 1024 * 1024:
         raise ValueError("Files larger than 2 MiB must be downloaded instead of edited.")
     with open(file_path, "rb") as source:
         print(base64.b64encode(source.read()).decode("ascii"))
@@ -265,6 +265,12 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
 
   const openFile = async (path: string): Promise<void> => {
     try {
+      const entry = currentEntries.find(item => item.path === path);
+      if (entry && entry.size > 2 * 1024 * 1024) {
+        await downloadFile(path);
+        setStatus("Large file downloaded. Files up to 2 MiB can be opened in the editor.");
+        return;
+      }
       const encoded = (await execute("read", path)).trim();
       const bytes = decodeBase64(encoded);
       let text: string;
@@ -291,7 +297,7 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
   const downloadFile = async (path: string, knownBytes?: Uint8Array): Promise<void> => {
     try {
       const bytes = knownBytes ?? decodeBase64((await execute("read", path)).trim());
-      const blob = new Blob([bytes]);
+      const blob = new Blob([bytes.slice().buffer as ArrayBuffer]);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -387,11 +393,9 @@ export async function mountFiles(container: HTMLElement, user: OSUser): Promise<
 
     const open = target.closest<HTMLElement>("[data-file-open]");
     if (open?.dataset.fileOpen) {
-      const path = open.dataset.fileOpen;
-      const entry = currentEntries.find(item => item.path === path);
-      if (!entry) return;
-      if (entry.kind === "directory") void navigate(path);
-      else void openFile(path);
+      selectedPath = open.dataset.fileOpen;
+      renderEntries();
+      return;
     }
   }, { signal });
 

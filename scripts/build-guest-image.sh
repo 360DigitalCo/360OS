@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UNKERNEL_COMMIT="8c60aa603a3e57e385b2abc7217702faf9a6cf81"
-CLI_COMMIT="ae41046b4b61b098f64f5b088cab31def8539afa"
+CLI_COMMIT="2952c5f96d5a691d29296069c62b5e5fc9a3b38c"
 UNKERNEL_DIR="${UNKERNEL_SOURCE_DIR:-$ROOT_DIR/unkernel-source}"
 CLI_DIR="${CLI_SOURCE_DIR:-$ROOT_DIR/cli-source}"
 WORK_DIR="${RUNNER_TEMP:-$ROOT_DIR/.cache}/360os-guest-build"
@@ -76,7 +76,7 @@ if [ -n "${KW_360_CLI_DIR:-}" ]; then
   cat > "$stage/usr/share/360-cli/SOURCE.txt" <<'360SOURCE'
 360 CLI
 Source repository: https://github.com/360DigitalCo/360-CLI
-Exact source commit: ae41046b4b61b098f64f5b088cab31def8539afa
+Exact source commit: 2952c5f96d5a691d29296069c62b5e5fc9a3b38c
 License: GNU Affero General Public License version 3.0.
 See LICENSE and README.md in this directory.
 360SOURCE

@@ -156,7 +156,7 @@ async function configureShell(kernel: KernelInstance, user: OSUser): Promise<voi
       "set -eu",
       "id -u user >/dev/null",
       "id -gn user >/dev/null",
-      "mkdir -p /etc/profile.d /home/user",
+      "mkdir -p /etc/profile.d /home/user/Desktop /home/user/Documents /home/user/Downloads /home/user/Pictures /home/user/Music /home/user/Videos",
       "chown user:user /home/user",
       "chmod 700 /home/user",
       "printf '%s' " + accountConfig + " > /home/user/.360os-account",

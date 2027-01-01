@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: 360DigitalCo/360-CLI
-          ref: ae41046b4b61b098f64f5b088cab31def8539afa
+          ref: 2952c5f96d5a691d29296069c62b5e5fc9a3b38c
           path: cli-source
 
       - name: Set up Node.js

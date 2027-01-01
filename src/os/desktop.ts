@@ -234,6 +234,8 @@ function renderAppContent(app: AppDefinition): string {
       return `<div class="app-page"><div class="app-page-heading"><h2>Settings</h2><p>Make 360 OS work the way you do.</p></div><div class="settings-list">
         <div class="settings-row"><div><strong>Appearance</strong><p>Choose the desktop theme.</p></div><select id="theme-select" aria-label="Desktop theme"><option value="dark">Dark</option><option value="light">Light</option><option value="ocean">Ocean</option><option value="graphite">Graphite</option></select></div>
         <div class="settings-row"><div><strong>Account</strong><p>Connected through your 360 account.</p></div><span class="settings-value">360 account</span></div>
+        <div class="settings-row settings-network-row"><div><strong>Linux networking</strong><p>Wisp proxy used by apt and Linux network commands.</p></div><div class="settings-network-control"><input id="guest-wisp-url" type="url" spellcheck="false" placeholder="wss://your-wisp-server/"><button id="save-guest-wisp" type="button">Save</button></div></div>
+        <p id="guest-wisp-status" class="settings-note">A Wisp endpoint is required to enable network access inside the Linux guest.</p>
         <div class="settings-row"><div><strong>Version</strong><p>Desktop foundation</p></div><span class="settings-value">0.1.0</span></div></div></div>`;
     case "app-center":
       return `<div class="app-page"><div class="app-page-heading"><h2>App Center</h2><p>Applications registered with 360 OS.</p></div><div class="registry-list">${registry.map(item => `
@@ -344,6 +346,39 @@ function wireWindow(root: HTMLElement, windowElement: HTMLElement, appId: string
       if (!["dark", "light", "ocean", "graphite"].includes(theme)) return;
       root.querySelector<HTMLElement>(".desktop")?.setAttribute("data-theme", theme);
       localStorage.setItem("360os:theme", theme);
+    });
+  }
+
+  const guestWispInput = windowElement.querySelector<HTMLInputElement>("#guest-wisp-url");
+  const guestWispSave = windowElement.querySelector<HTMLButtonElement>("#save-guest-wisp");
+  const guestWispStatus = windowElement.querySelector<HTMLElement>("#guest-wisp-status");
+  if (guestWispInput && guestWispSave) {
+    guestWispInput.value = localStorage.getItem("360os:guest-wisp-url") ?? "";
+    guestWispStatus && (guestWispStatus.textContent = guestWispInput.value
+      ? "A proxy is saved. Restart 360 OS to apply it to the Linux guest."
+      : "A Wisp endpoint is required to enable network access inside the Linux guest.");
+    guestWispSave.addEventListener("click", () => {
+      const value = guestWispInput.value.trim();
+      if (value) {
+        try {
+          const url = new URL(value);
+          const localDevelopment = url.protocol === "ws:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+          if (url.protocol !== "wss:" && !localDevelopment) {
+            throw new Error("Use a secure wss:// endpoint. ws:// is allowed only for localhost development.");
+          }
+        } catch (error) {
+          guestWispStatus && (guestWispStatus.textContent = error instanceof Error ? error.message : "Enter a valid Wisp URL.");
+          return;
+        }
+        localStorage.setItem("360os:guest-wisp-url", value);
+      } else {
+        localStorage.removeItem("360os:guest-wisp-url");
+      }
+      if (guestWispStatus) {
+        guestWispStatus.textContent = value
+          ? "Saved. Restart 360 OS to apply this proxy to the Linux guest."
+          : "Proxy cleared. Restart 360 OS to apply the change.";
+      }
     });
   }
 }
