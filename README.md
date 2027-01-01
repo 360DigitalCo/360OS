@@ -11,6 +11,8 @@ A native Windows desktop environment built with Tauri and Rust, connected to a 3
 - The desktop reads the signed-in user's row from the existing `public.profiles` table. The existing signup trigger creates that row. No database schema or RLS changes are made.
 - A versioned local application registry feeds the start menu and App Center.
 - The taskbar, app launcher, app windows, focus, minimize, maximize, resize, and close interactions are implemented.
+- Dark, light, ocean, and graphite desktop themes are available, with reduced-motion-aware window and menu transitions.
+- Cloudflare Turnstile protects both sign-in and account creation before Supabase Auth receives the CAPTCHA token.
 - The Terminal app runs a real Linux kernel compiled to WebAssembly using unkernel. It opens a PTY-backed shell in xterm.js.
 - unkernel's WASI Preview 1 host is started with the kernel, allowing executable `.wasm` programs to run as guest processes.
 
