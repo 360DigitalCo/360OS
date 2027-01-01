@@ -137,6 +137,22 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .window-resize-handle { position: absolute; right: 2px; bottom: 2px; width: 15px; height: 15px; cursor: nwse-resize; touch-action: none; }
 .window-resize-handle::after { position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-right: 1px solid var(--desktop-muted); border-bottom: 1px solid var(--desktop-muted); content: ""; }
 
+
+.desktop-notice {
+  position: absolute;
+  right: 18px;
+  bottom: 76px;
+  z-index: 100;
+  max-width: min(520px, calc(100% - 36px));
+  padding: 10px 14px;
+  border: 1px solid var(--desktop-outline);
+  border-radius: 9px;
+  background: var(--desktop-surface);
+  color: var(--desktop-text);
+  font-size: 12px;
+}
+.desktop-notice:empty { display: none; }
+
 .taskbar { position: absolute; inset: auto 0 0; z-index: 50; height: 62px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--desktop-outline); background: var(--desktop-surface); color: var(--desktop-text); }
 .start-button { width: 40px; height: 40px; flex: 0 0 auto; border: 1px solid var(--desktop-outline); border-radius: 13px; background: var(--desktop-surface-low); color: var(--desktop-accent); transition: background var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
 .start-button:hover, .start-button[aria-expanded="true"] { background: color-mix(in srgb, var(--desktop-accent) 14%, var(--desktop-surface)); }
