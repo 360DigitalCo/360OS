@@ -560,6 +560,11 @@ function toggleStartMenu(root: HTMLElement): void {
   if (!menu || !button) return;
   menu.hidden = !menu.hidden;
   button.setAttribute("aria-expanded", String(!menu.hidden));
+
+  const browserWindow = openWindows.get("browser");
+  if (browserWindow) {
+    updateOrbitBounds(browserWindow, menu.hidden && activeAppId === "browser");
+  }
 }
 
 function closeStartMenu(root: HTMLElement): void {
@@ -567,6 +572,11 @@ function closeStartMenu(root: HTMLElement): void {
   const button = root.querySelector<HTMLButtonElement>("#start-button");
   if (menu) menu.hidden = true;
   button?.setAttribute("aria-expanded", "false");
+
+  const browserWindow = openWindows.get("browser");
+  if (browserWindow && activeAppId === "browser") {
+    updateOrbitBounds(browserWindow, true);
+  }
 }
 
 function escapeHtml(value: string): string {
