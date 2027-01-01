@@ -1,0 +1,16 @@
+[package]
+name = "360-os"
+version = "0.1.0"
+description = "360 OS desktop environment"
+authors = ["360 Digital, Co."]
+edition = "2021"
+
+[lib]
+name = "threesixty_os_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = "=2.8.1"
+
+[dependencies]
+tauri = { version = "=2.13.1" }
