@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use std::process::Stdio;
 
 use serde::Serialize;
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 struct TaskManagerState {
     system: Mutex<System>,
@@ -52,8 +52,15 @@ fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<Ta
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_cpu().with_memory(),
+        ProcessRefreshKind::nothing()
+            .with_cpu()
+            .with_memory()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .without_tasks(),
     );
+
+    let cpu_count = system.cpus().len().max(1);
+    let cpu_usage = system.global_cpu_usage() / cpu_count as f32;
 
     let mut processes = system
         .processes()
@@ -70,7 +77,7 @@ fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<Ta
                 name: process.name().to_string_lossy().into_owned(),
                 executable,
                 status: format!("{:?}", process.status()),
-                cpu_usage: process.cpu_usage(),
+                cpu_usage: process.cpu_usage() / cpu_count as f32,
                 memory_bytes: process.memory(),
             }
         })
@@ -82,8 +89,8 @@ fn task_manager_snapshot(state: tauri::State<'_, TaskManagerState>) -> Result<Ta
     Ok(TaskSnapshot {
         os_name: System::name().unwrap_or_else(|_| "Windows".into()),
         os_version: System::long_os_version().unwrap_or_else(|_| "Unknown version".into()),
-        cpu_count: system.cpus().len(),
-        cpu_usage: system.global_cpu_usage(),
+        cpu_count,
+        cpu_usage,
         total_memory: system.total_memory(),
         used_memory: system.used_memory(),
         process_count: system.processes().len(),
