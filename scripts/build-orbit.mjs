@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +8,7 @@ const orbitCommit = "d808353f5d01c2a06b3af18a5069a9f89fb84f67";
 const sourceDir = process.env.ORBIT_SOURCE_DIR
   ? path.resolve(process.env.ORBIT_SOURCE_DIR)
   : path.join(root, ".cache", "orbit-source");
+const listsDir = path.join(root, ".cache", "orbit-filter-lists");
 const outputDir = path.join(root, "src-tauri", "resources", "orbit");
 const outputFile = path.join(outputDir, "orbit.exe");
 
@@ -15,18 +16,46 @@ if (process.platform !== "win32") {
   throw new Error("The bundled Orbit sidecar is currently built for Windows only.");
 }
 
-function runGit(args) {
+function runGit(directory, args) {
   execFileSync("git", args, {
-    cwd: sourceDir,
+    cwd: directory,
     stdio: "inherit"
   });
 }
 
-if (!existsSync(path.join(sourceDir, ".git"))) {
-  if (existsSync(sourceDir)) {
-    rmSync(sourceDir, { recursive: true, force: true });
+function cloneOrUpdate(repository, directory) {
+  if (!existsSync(path.join(directory, ".git"))) {
+    rmSync(directory, { recursive: true, force: true });
+    mkdirSync(path.dirname(directory), { recursive: true });
+    execFileSync("git", [
+      "clone",
+      "--depth",
+      "1",
+      repository,
+      directory
+    ], { stdio: "inherit" });
+    return;
   }
 
+  runGit(directory, ["fetch", "--depth", "1", "origin"]);
+  runGit(directory, ["checkout", "--detach", "FETCH_HEAD"]);
+}
+
+function findPython() {
+  for (const executable of ["python3", "python"]) {
+    try {
+      execFileSync(executable, ["--version"], { stdio: "ignore" });
+      return executable;
+    } catch {
+      // Try the next Python executable available on the runner.
+    }
+  }
+
+  throw new Error("Python 3 is required to generate Orbit's bundled filter lists.");
+}
+
+if (!existsSync(path.join(sourceDir, ".git"))) {
+  rmSync(sourceDir, { recursive: true, force: true });
   mkdirSync(path.dirname(sourceDir), { recursive: true });
   execFileSync("git", [
     "clone",
@@ -37,8 +66,8 @@ if (!existsSync(path.join(sourceDir, ".git"))) {
   ], { stdio: "inherit" });
 }
 
-runGit(["fetch", "--depth", "1", "origin", orbitCommit]);
-runGit(["checkout", "--detach", orbitCommit]);
+runGit(sourceDir, ["fetch", "--depth", "1", "origin", orbitCommit]);
+runGit(sourceDir, ["checkout", "--detach", orbitCommit]);
 
 const actualCommit = execFileSync("git", ["rev-parse", "HEAD"], {
   cwd: sourceDir,
@@ -48,6 +77,37 @@ const actualCommit = execFileSync("git", ["rev-parse", "HEAD"], {
 if (actualCommit !== orbitCommit) {
   throw new Error(`Orbit source mismatch: expected ${orbitCommit}, found ${actualCommit}.`);
 }
+
+console.log("Fetching the EasyList and uBlock filter sources...");
+cloneOrUpdate("https://github.com/easylist/easylist.git", path.join(listsDir, "easylist"));
+cloneOrUpdate("https://github.com/uBlockOrigin/uAssets.git", path.join(listsDir, "uassets"));
+
+const bundledFilters = path.join(sourceDir, "src", "filters", "ublock_bundled.txt");
+const python = findPython();
+
+execFileSync(python, [
+  "-I",
+  path.join(sourceDir, "tools", "build_ublock.py"),
+  "--easylist",
+  path.join(listsDir, "easylist"),
+  "--uassets",
+  path.join(listsDir, "uassets"),
+  "--out",
+  bundledFilters
+], {
+  cwd: sourceDir,
+  stdio: "inherit"
+});
+
+const filterRules = readFileSync(bundledFilters, "utf8")
+  .split(/\r?\n/)
+  .filter(line => line.length > 0 && !line.startsWith("!")).length;
+
+if (filterRules < 100) {
+  throw new Error(`Orbit's bundled filter generation produced only ${filterRules} rules.`);
+}
+
+console.log(`Prepared ${filterRules.toLocaleString()} bundled Orbit filter rules.`);
 
 const binary = path.join(sourceDir, "target", "release", "orbit.exe");
 if (!existsSync(binary)) {
