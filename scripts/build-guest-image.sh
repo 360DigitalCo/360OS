@@ -83,8 +83,8 @@ source = source.replace(packages, with_python, 1)
 # vm-run defaults to a 512 MiB guest. Debian's WebKit/Xwayland dependency
 # closure needs a larger in-memory overlay while dpkg unpacks its packages.
 for timeout, memory in (("300", "1024"), ("900", "2048")):
-    vm_call = '\\tnode "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --timeout ' + timeout + ' ' + chr(92)
-    vm_call_with_memory = '\\tnode "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --mem ' + memory + ' --timeout ' + timeout + ' ' + chr(92)
+    vm_call = chr(9) + 'node "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --timeout ' + timeout + ' ' + chr(92)
+    vm_call_with_memory = chr(9) + 'node "$guest/tools/vm-run.ts" "$kernel" "$distro_out/$gen.erofs" --mem ' + memory + ' --timeout ' + timeout + ' ' + chr(92)
     if source.count(vm_call) != 1:
         raise SystemExit(f"Expected exactly one Debian vm-run call with timeout {timeout}.")
     source = source.replace(vm_call, vm_call_with_memory, 1)
