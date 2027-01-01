@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+UNKERNEL_COMMIT="8c60aa603a3e57e385b2abc7217702faf9a6cf81"
+CLI_COMMIT="ae41046b4b61b098f64f5b088cab31def8539afa"
 UNKERNEL_DIR="${UNKERNEL_SOURCE_DIR:-$ROOT_DIR/unkernel-source}"
 CLI_DIR="${CLI_SOURCE_DIR:-$ROOT_DIR/cli-source}"
 WORK_DIR="${RUNNER_TEMP:-$ROOT_DIR/.cache}/360os-guest-build"
@@ -11,6 +13,30 @@ DISTRO_OUT="$WORK_DIR/distro"
 BUILD_DIR="$WORK_DIR/build"
 KERNEL_WASM="$ROOT_DIR/node_modules/unkernel/dist/unkernel.wasm"
 
+checkout_source() {
+  local repository="$1"
+  local commit="$2"
+  local directory="$3"
+
+  if [[ ! -d "$directory/.git" ]]; then
+    mkdir -p "$(dirname "$directory")"
+    git clone --no-checkout --filter=blob:none "$repository" "$directory"
+  fi
+
+  git -C "$directory" fetch --depth 1 origin "$commit"
+  git -C "$directory" checkout --detach "$commit"
+
+  local actual
+  actual="$(git -C "$directory" rev-parse HEAD)"
+  if [[ "$actual" != "$commit" ]]; then
+    printf 'Expected %s at %s, got %s\n' "$repository" "$commit" "$actual" >&2
+    exit 1
+  fi
+}
+
+checkout_source "https://github.com/pithings/unkernel.git" "$UNKERNEL_COMMIT" "$UNKERNEL_DIR"
+checkout_source "https://github.com/360DigitalCo/360-CLI.git" "$CLI_COMMIT" "$CLI_DIR"
+
 for path in "$UNKERNEL_DIR/guest/distro/alpine/build.sh" "$CLI_DIR/360.sh" "$CLI_DIR/chat.py" "$CLI_DIR/LICENSE" "$KERNEL_WASM"; do
   if [[ ! -f "$path" ]]; then
     printf 'Required build input is missing: %s\n' "$path" >&2
@@ -19,13 +45,16 @@ for path in "$UNKERNEL_DIR/guest/distro/alpine/build.sh" "$CLI_DIR/360.sh" "$CLI
 done
 
 command -v docker >/dev/null || { echo "Docker is required to fetch signed aarch64 Alpine packages." >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "The Docker daemon is not available." >&2; exit 1; }
 command -v zig >/dev/null || { echo "Zig 0.16.0 is required to build the EROFS image." >&2; exit 1; }
+command -v zstd >/dev/null || { echo "zstd is required to report and verify the EROFS image." >&2; exit 1; }
+command -v node >/dev/null || { echo "Node.js 24.20 or newer is required to smoke-test the guest." >&2; exit 1; }
 
 mkdir -p "$APK_DIR" "$BASE_OUT" "$DISTRO_OUT" "$BUILD_DIR"
 cp "$KERNEL_WASM" "$BASE_OUT/unkernel.wasm"
 
 echo "Fetching the 360 CLI runtime packages for Alpine aarch64..."
-docker run --rm \
+docker run --rm --platform linux/amd64 \
   -v "$APK_DIR:/out" \
   alpine:3.24.4 \
   sh -euxc 'apk --arch aarch64 update && apk --arch aarch64 fetch --recursive --output /out bash curl python3'
@@ -92,6 +121,17 @@ if [[ ! -s "$IMAGE" ]]; then
   echo "The Alpine EROFS image was not produced." >&2
   exit 1
 fi
+
+echo "Smoke-testing the guest, sudo and 360 CLI..."
+node "$UNKERNEL_DIR/guest/tools/vm-run.ts" \
+  "$BASE_OUT/unkernel.wasm" "$IMAGE" --timeout 180 '
+    set -eu
+    test -x /usr/bin/360
+    command -v bash >/dev/null
+    command -v curl >/dev/null
+    command -v python3 >/dev/null
+    su -s /bin/sh user -c "test \"\$(id -un)\" = user && test \"\$(sudo -n id -un)\" = root && 360 --help >/dev/null"
+  '
 
 mkdir -p "$ROOT_DIR/src-tauri/resources"
 install -m 0644 "$IMAGE" "$ROOT_DIR/src-tauri/resources/alpine-cli.erofs"
